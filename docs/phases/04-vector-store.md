@@ -37,10 +37,13 @@ when that passage comes from the middle of a long article.
 
 ## Run the indexer
 
-Use the [quick start](../../README.md#prepare-the-articles) to collect and
-convert the articles. These commands work from the repository root.
+The [default import](../../README.md#run-one-import) runs all stages.
+To inspect the Markdown in `data/articles` first, run each stage from the
+repository root. The first three commands need no key.
 
 ```sh
+uv run python main.py --collect
+uv run python main.py --convert
 uv run python main.py --index --dry-run
 uv run python main.py --index
 uv run python main.py --check-index
