@@ -1,0 +1,222 @@
+"""Run the local chat service against Gemini SDK objects without network access."""
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from google.genai import errors, interactions, types
+
+from src import chat_api
+from src.chat import NO_ANSWER, ChatAnswer, grounded_answer
+from src.chunker import ArticleParts
+from src.provider_check import ARTICLE_URL, PROMPT, QUESTION, YOUTUBE_ARTICLE_ID
+
+STORE = "fileSearchStores/test-index"
+YOUTUBE = ArticleParts(YOUTUBE_ARTICLE_ID, ARTICLE_URL, "a" * 64, ("setup", "save"))
+ORIGIN = "http://127.0.0.1:8000"
+BODY = {"question": QUESTION}
+
+
+def citation(index=1, *, store=STORE, source="Video setup", **overrides):
+    return interactions.FileCitation(
+        source=source,
+        document_uri=store,
+        custom_metadata=YOUTUBE.metadata(index) | overrides,
+    )
+
+
+def reply(text, *annotations):
+    block = interactions.TextContent(text=text, annotations=list(annotations))
+    return interactions.Interaction(
+        status="completed", steps=[interactions.ModelOutputStep(content=[block])]
+    )
+
+
+@pytest.fixture
+def api(fake, monkeypatch):
+    client, stores, documents = fake
+    monkeypatch.setenv("VECTOR_STORE_ID", STORE)
+    for index in (1, 2):
+        name = f"{STORE}/documents/part-{index}"
+        documents[name] = types.Document(
+            name=name,
+            state="STATE_ACTIVE",
+            custom_metadata=[
+                types.CustomMetadata(key=k, string_value=v)
+                for k, v in YOUTUBE.metadata(index).items()
+            ],
+        )
+    client.interactions.create.return_value = reply(
+        f"Use **YouTube**.\n\nArticle URL: {ARTICLE_URL}",
+        citation(),
+        citation(2, source="Save the asset"),
+    )
+    with TestClient(chat_api.create_app(), base_url=ORIGIN) as browser:
+        yield browser
+
+    stores.create.assert_not_called()
+    stores.upload_to_file_search_store.assert_not_called()
+    stores.documents.delete.assert_not_called()
+    stores.delete.assert_not_called()
+
+
+def test_chat_uses_read_only_file_search_and_the_original_prompt(api, fake):
+    question = "Can I play a video in a playlist?"
+    response = api.post(
+        "/api/chat", json={"question": f"  {question}  "}, headers={"Origin": ORIGIN}
+    )
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"answer": "Use **YouTube**.", "sources": [ARTICLE_URL]}
+    client, stores, _ = fake
+    stores.get.assert_called_once_with(name=STORE)
+    stores.list.assert_not_called()
+    stores.documents.list.assert_called_once()
+    args = client.interactions.create.call_args.kwargs
+    assert args["input"] == question
+    assert args["system_instruction"] == PROMPT.read_text().strip()
+    assert args["tools"] == [{"type": "file_search", "file_search_store_names": [STORE]}]
+    assert args["store"] is False
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        [],
+        [citation(store="fileSearchStores/other")],
+        [citation(source="  ")],
+        [citation(part_hash="e" * 64)],
+        [citation(content_hash="b" * 64)],
+        [citation(source_url="https://example.com/")],
+    ],
+)
+def test_no_verified_evidence_means_no_instructions_or_links(api, fake, annotations):
+    client, _, _ = fake
+    client.interactions.create.return_value = reply(
+        f"Unverified advice\nArticle URL: {ARTICLE_URL}", *annotations
+    )
+    response = api.post("/api/chat", json=BODY)
+    assert response.json() == {"answer": NO_ANSWER, "sources": []}
+
+
+def test_no_store_or_incomplete_versions_never_start_a_search(api, fake, monkeypatch):
+    client, _, documents = fake
+    documents.popitem()
+    assert api.post("/api/chat", json=BODY).status_code == 503
+    monkeypatch.delenv("VECTOR_STORE_ID")
+    assert api.post("/api/chat", json=BODY).status_code == 503
+    monkeypatch.delenv("API_KEY")
+    assert api.post("/api/chat", json=BODY).status_code == 503
+    client.interactions.create.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"question": "   "},
+        {"question": 12},
+        {"question": "a" * 1001},
+        BODY | {"key": "private"},
+    ],
+)
+def test_question_validation_does_not_echo_request_fields(api, fake, body):
+    response = api.post("/api/chat", json=body)
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Send a question of 1 to 1,000 characters."}
+    fake[1].get.assert_not_called()
+
+
+def test_only_local_same_origin_browsers_can_search(api, fake):
+    assert (
+        api.post("/api/chat", json=BODY, headers={"Origin": "https://other.test"}).status_code
+        == 403
+    )
+    assert api.post("/api/chat", json=BODY, headers={"Host": "other.test"}).status_code == 400
+    assert api.get("/.env").status_code == api.get("/src/config.py").status_code == 404
+    fake[1].get.assert_not_called()
+
+
+def test_request_limit_resets_without_sending_blocked_calls_to_gemini(api, fake, monkeypatch):
+    monkeypatch.setattr(chat_api, "monotonic", lambda: 0)
+    for _ in range(10):
+        assert api.post("/api/chat", json=BODY).status_code == 200
+    response = api.post("/api/chat", json=BODY)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "60"
+    assert fake[0].interactions.create.call_count == 10
+    monkeypatch.setattr(chat_api, "monotonic", lambda: 60)
+    assert api.post("/api/chat", json=BODY).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (httpx.ReadTimeout("test-private"), 504),
+        (RuntimeError(f"test-private {STORE}"), 502),
+        (errors.ClientError(429, {"error": {"message": "test-private"}}), 429),
+    ],
+)
+def test_errors_are_safe_to_display_and_retry(api, fake, error, status, caplog):
+    client, _, _ = fake
+    client.interactions.create.side_effect = [error, reply("Click Save.", citation())]
+    response = api.post("/api/chat", json=BODY)
+    assert response.status_code == status
+    assert "test-private" not in response.text + caplog.text
+    assert STORE not in response.text + caplog.text
+    assert api.post("/api/chat", json=BODY).json()["answer"] == "Click Save."
+
+
+def test_do_not_return_resource_names_or_credentials(api, fake):
+    fake[0].interactions.create.return_value = reply(f"test-private {STORE}", citation())
+    response = api.post("/api/chat", json=BODY)
+    assert response.status_code == 503
+    assert response.json() == {"detail": chat_api.UNAVAILABLE}
+
+
+def test_citations_are_distinct_ordered_by_mention_and_bounded():
+    urls = [f"https://support.optisigns.com/hc/en-us/articles/{i}" for i in range(1, 5)]
+    passages = dict(zip("abcde", [*urls, urls[0]], strict=True))
+    lines = [f"Article URL: {url}" for url in reversed(urls)]
+    assert grounded_answer("\n".join(["Guide", *lines]), passages) == ChatAnswer(
+        "Guide", [urls[3], urls[2], urls[1]]
+    )
+    assert grounded_answer("Guide", passages) == ChatAnswer("Guide", urls[:3])
+    assert grounded_answer("\n".join(["- Step"] * 6), passages) == ChatAnswer(
+        "The full instructions are in the linked OptiSigns guide.", urls[:3]
+    )
+
+
+def test_move_markdown_citations_to_sources_without_losing_steps():
+    text = (
+        "Sign in at [http://app.optisigns.com/](http://app.optisigns.com/).\n"
+        f"* Click **Save**. Article URL: {ARTICLE_URL}\n\n"
+        f"For more details, see [the guide]({ARTICLE_URL})."
+    )
+    assert grounded_answer(text, {"body": ARTICLE_URL}) == ChatAnswer(
+        "Sign in at the OptiSigns portal.\n* Click **Save**.", [ARTICLE_URL]
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "   ",
+        f"Article URL: {ARTICLE_URL}",
+        "Here's a guide.\nArticle URL: https://example.org/other",
+        "I couldn't find that information in the uploaded docs.",
+    ],
+)
+def test_do_not_attribute_unsupported_or_empty_answers_to_unrelated_hits(text):
+    assert grounded_answer(text, {"body": ARTICLE_URL}) == ChatAnswer(NO_ANSWER, [])
+
+
+def test_refresh_inventory_between_questions_in_the_same_tab(api, fake):
+    _, stores, documents = fake
+    assert api.post("/api/chat", json=BODY).json()["sources"] == [ARTICLE_URL]
+    # A separate importer has since replaced the complete version.
+    for document in documents.values():
+        for field in document.custom_metadata:
+            if field.key == "content_hash":
+                field.string_value = "f" * 64
+    assert api.post("/api/chat", json=BODY).json() == {"answer": NO_ANSWER, "sources": []}
+    assert stores.documents.list.call_count == 2
