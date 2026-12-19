@@ -30,6 +30,22 @@ jobs:
       - name: Check formatting
         run: uv run --locked --offline ruff format --check .
 
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build from an owner-only checkout
+        run: |
+          chmod -R go-rwx main.py src examples prompts
+          docker build -t main.py .
+      - name: Verify the non-root importer without credentials or network
+        run: |
+          docker run --rm --network none main.py --check
+          docker run --rm -i --network none --entrypoint python main.py - < tests/check_image.py
+
   chat:
     runs-on: ubuntu-latest
     timeout-minutes: 10
