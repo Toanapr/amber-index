@@ -104,14 +104,17 @@ def run_index(settings: Settings, *, dry_run: bool) -> int:
 
 
 def run_provider(settings: Settings, args: argparse.Namespace) -> int:
-    from src.provider_check import check_provider
+    from src.provider_check import check_index, check_provider
     from src.vector_store import StoreError
 
     action = "Index" if args.index else "Provider check"
     try:
         if args.index:
             return run_index(settings, dry_run=args.dry_run)
-        check_provider(settings.api_key, args.studio_query)
+        if args.check_index or args.studio_query is not None:
+            check_index(settings, args.studio_query)
+        else:
+            check_provider(settings.api_key, args.sample_query)
     except StoreError as exc:
         print(f"{action} failed: {exc}", file=sys.stderr)
         return 1
@@ -161,13 +164,25 @@ def main(argv: list[str] | None = None) -> int:
         help="Upload or reuse the YouTube sample and check Gemini's answer and citation.",
     )
     mode.add_argument(
+        "--check-index",
+        action="store_true",
+        help="Check the YouTube citation and an unrelated question against the full store.",
+    )
+    mode.add_argument(
         "--studio-query",
+        metavar="QUESTION",
+        help="Return cited passages from the full collection for AI Studio function calling.",
+    )
+    mode.add_argument(
+        "--sample-query",
         metavar="QUESTION",
         help="Return cited passages from the existing test store for AI Studio function calling.",
     )
     args = parser.parse_args(argv)
-    if args.studio_query is not None and not args.studio_query.strip():
-        parser.error("--studio-query requires a nonblank question.")
+    for option in ("studio_query", "sample_query"):
+        question = getattr(args, option)
+        if question is not None and not question.strip():
+            parser.error(f"--{option.replace('_', '-')} requires a nonblank question.")
     if args.page_size is not None and (not args.collect or not 1 <= args.page_size <= 100):
         parser.error("--page-size requires --collect and a value between 1 and 100.")
     if args.dry_run and not args.index:
@@ -181,7 +196,13 @@ def main(argv: list[str] | None = None) -> int:
             return run_conversion(settings.article_dir)
         if not args.check and not args.dry_run and not settings.api_key:
             parser.error("Set API_KEY in the environment or .env, or run with --check.")
-        if args.index or args.check_provider or args.studio_query is not None:
+        if (
+            args.index
+            or args.check_provider
+            or args.check_index
+            or args.studio_query
+            or args.sample_query
+        ):
             return run_provider(settings, args)
 
         settings.article_dir.mkdir(parents=True, exist_ok=True)

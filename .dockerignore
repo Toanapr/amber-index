@@ -6,5 +6,6 @@
 !src/**/*.py
 !examples/
 !examples/youtube.md
+!examples/search_uploaded_docs.json
 !prompts/
 !prompts/optibot.txt

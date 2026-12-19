@@ -103,7 +103,7 @@ def test_studio_query_returns_only_unique_file_search_passages(client, capsys):
     capsys.readouterr()
     stores = client.file_search_stores
     list_uploaded_document(stores, state="STATE_PENDING")
-    assert main(["--studio-query", "How do I add a YouTube video"]) == 0
+    assert main(["--sample-query", "How do I add a YouTube video"]) == 0
     assert client.interactions.create.call_args.kwargs["input"] == "How do I add a YouTube video"
     assert json.loads(capsys.readouterr().out) == {"passages": [PASSAGE]}
     stores.create.assert_called_once()
@@ -113,9 +113,9 @@ def test_studio_query_returns_only_unique_file_search_passages(client, capsys):
 
 def test_studio_query_cannot_create_a_store_or_upload(client):
     stores = client.file_search_stores
-    assert main(["--studio-query", check.QUESTION]) == 1
+    assert main(["--sample-query", check.QUESTION]) == 1
     stores.list.return_value = [stores.create.return_value]
-    assert main(["--studio-query", check.QUESTION]) == 1
+    assert main(["--sample-query", check.QUESTION]) == 1
     stores.create.assert_not_called()
     stores.upload_to_file_search_store.assert_not_called()
     client.interactions.create.assert_not_called()
@@ -130,7 +130,7 @@ def test_studio_query_never_passes_an_ungrounded_answer_to_playground(client, ca
         status="completed",
         steps=[interactions.ModelOutputStep(content=[interactions.TextContent(text="No source.")])],
     )
-    assert main(["--studio-query", "How do I bake bread?"]) == 0
+    assert main(["--sample-query", "How do I bake bread?"]) == 0
     assert json.loads(capsys.readouterr().out) == {"passages": []}
 
 
@@ -219,7 +219,7 @@ def test_failed_request_never_echoes_raw_response(client, capsys, code, hint):
 
 
 @pytest.mark.parametrize(
-    "args", [["--check-provider"], ["--check", "--check-provider"], ["--studio-query", " "]]
+    "args", [["--check-provider"], ["--check", "--check-provider"], ["--sample-query", " "]]
 )
 def test_invalid_cli_never_starts_provider(client, monkeypatch, args):
     monkeypatch.delenv("API_KEY")
@@ -240,3 +240,243 @@ def test_missing_label_retries_the_same_question_once_without_uploading_again(
     assert first == second
     client.file_search_stores.upload_to_file_search_store.assert_called_once()
     assert "Retrying the question once" in capsys.readouterr().err
+
+
+def managed_document(article, index=1, *, state="STATE_ACTIVE", **changes):
+    return types.Document(
+        name=f"fileSearchStores/production/documents/{article.article_id}-{index}",
+        state=state,
+        custom_metadata=[
+            types.CustomMetadata(key=k, string_value=v)
+            for k, v in (article.metadata(index) | changes).items()
+        ],
+    )
+
+
+@pytest.fixture
+def collection(client, monkeypatch):
+    from src.chunker import ArticleParts
+
+    youtube = ArticleParts(check.YOUTUBE_ARTICLE_ID, check.ARTICLE_URL, "a" * 64, ("one", "two"))
+    weather = ArticleParts(
+        123, "https://support.optisigns.com/hc/en-us/articles/123-Weather", "b" * 64, ("forecast",)
+    )
+    stores = client.file_search_stores
+    stores.get.return_value = types.FileSearchStore(
+        name="fileSearchStores/production", display_name=vector_store.FULL_STORE_NAME
+    )
+    stores.documents.list.return_value = [
+        managed_document(youtube, 1),
+        managed_document(youtube, 2),
+        managed_document(weather),
+    ]
+    monkeypatch.setattr(check, "MIN_ARTICLES", 2)
+    return youtube, weather
+
+
+def full_reply(answer, *fields):
+    citations = [
+        interactions.FileCitation(
+            source=source,
+            document_uri="fileSearchStores/production",
+            custom_metadata=metadata,
+        )
+        for source, metadata in fields
+    ]
+    block = interactions.TextContent(text=answer, annotations=citations)
+    return interactions.Interaction(
+        status="completed", steps=[interactions.ModelOutputStep(content=[block])]
+    )
+
+
+def test_full_store_returns_only_unique_verified_passages_from_managed_sources(
+    client, collection, capsys
+):
+    youtube, weather = collection
+    known = f"Article URL: {youtube.source_url}\n\n{PASSAGE}"
+    client.interactions.create.return_value = full_reply(
+        "This generated answer must stay out of the function result.",
+        (known, youtube.metadata(2)),
+        ("Choose Weather.", weather.metadata(1)),
+        ("Choose Weather.", weather.metadata(1)),
+        ("Unknown source", weather.metadata(1) | {"source_url": "https://example.org"}),
+        ("Stale result", youtube.metadata(1) | {"content_hash": "f" * 64}),
+        ("Missing metadata", {"source_url": weather.source_url}),
+    )
+    assert main(["--studio-query", "How do I add weather?"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "passages": [known, f"Article URL: {weather.source_url}\n\nChoose Weather."]
+    }
+    stores = client.file_search_stores
+    stores.get.assert_called_once_with(name="fileSearchStores/production")
+    stores.list.assert_not_called()
+    stores.create.assert_not_called()
+    stores.upload_to_file_search_store.assert_not_called()
+    request = client.interactions.create.call_args.kwargs
+    assert request["input"] == "How do I add weather?"
+    assert request["tools"] == [
+        {"type": "file_search", "file_search_store_names": ["fileSearchStores/production"]}
+    ]
+    assert request["system_instruction"] == check.PROMPT.read_text().strip()
+    assert request["store"] is False
+
+
+def test_full_store_query_by_name_never_creates_or_uses_the_sample(client, monkeypatch, capsys):
+    monkeypatch.delenv("VECTOR_STORE_ID")
+    stores = client.file_search_stores
+    stores.list.return_value = [stores.create.return_value]
+    assert main(["--studio-query", check.QUESTION]) == 1
+    assert not capsys.readouterr().out
+    stores.create.assert_not_called()
+    stores.documents.list.assert_not_called()
+    client.interactions.create.assert_not_called()
+
+
+@pytest.mark.parametrize("state", ["missing", "foreign", "duplicate", "pending", "mixed"])
+def test_query_stops_before_model_when_inventory_is_unreliable(client, collection, state):
+    youtube, weather = collection
+    docs = client.file_search_stores.documents.list.return_value
+    if state == "missing":
+        docs.pop(0)
+    elif state == "foreign":
+        docs.append(types.Document(name="fileSearchStores/wrong/documents/other"))
+    elif state == "duplicate":
+        docs.append(managed_document(weather))
+    elif state == "pending":
+        docs[1] = managed_document(youtube, 2, state="STATE_PENDING")
+    else:
+        docs[1] = managed_document(youtube, 2, content_hash="0" * 64)
+    assert main(["--studio-query", check.QUESTION]) == 1
+    client.interactions.create.assert_not_called()
+
+
+def function_request(query=check.QUESTION, name="search_uploaded_docs"):
+    return interactions.Interaction(
+        status="requires_action",
+        steps=[interactions.FunctionCallStep(id="call-1", name=name, arguments={"query": query})],
+    )
+
+
+def test_full_check_requires_demo_steps_grounded_citation_and_refusal(client, collection, capsys):
+    youtube, weather = collection
+    query = check.QUESTION.rstrip("?")
+    client.interactions.create.side_effect = [
+        function_request(query),
+        full_reply(
+            "This answer must stay out of the function result.",
+            (PASSAGE, youtube.metadata(2)),
+            ("Text of another managed guide", weather.metadata(1)),
+        ),
+        full_reply(ANSWER + f"\nArticle URL: {weather.source_url}"),
+        full_reply("I can only answer questions about the uploaded OptiSigns documentation."),
+    ]
+    assert main(["--check-index"]) == 0
+    first, search, final, negative = client.interactions.create.call_args_list
+    assert first.kwargs["input"][0]["content"][0]["text"] == check.QUESTION
+    assert first.kwargs["tools"][0]["name"] == "search_uploaded_docs"
+    assert search.kwargs["input"] == query
+    assert search.kwargs["tools"][0]["file_search_store_names"] == ["fileSearchStores/production"]
+    assert final.kwargs["tools"] == first.kwargs["tools"]
+    result = final.kwargs["input"][-1]
+    assert result["type"] == "function_result" and result["call_id"] == "call-1"
+    assert json.loads(result["result"][0]["text"]) == {
+        "passages": [
+            f"Article URL: {youtube.source_url}\n\n{PASSAGE}",
+            f"Article URL: {weather.source_url}\n\nText of another managed guide",
+        ]
+    }
+    for request in (first, search, final, negative):
+        assert request.kwargs["system_instruction"] == check.PROMPT.read_text().strip()
+        assert request.kwargs["store"] is False
+    assert negative.kwargs["input"] == check.UNRELATED
+    output = capsys.readouterr().out
+    assert "articles=2 active_parts=3" in output
+    assert check.QUESTION in output and check.UNRELATED in output
+    client.file_search_stores.upload_to_file_search_store.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Use flour and bake.", "I can only recommend this.\n1. Mix water.", "I don't know. https://x"],
+)
+def test_negative_check_rejects_made_up_instructions_or_links(client, collection, reply):
+    youtube, _ = collection
+    client.interactions.create.side_effect = [
+        function_request(),
+        full_reply(ANSWER, (PASSAGE, youtube.metadata(1))),
+        full_reply(ANSWER),
+        full_reply(reply),
+    ]
+    assert main(["--check-index"]) == 1
+
+
+def test_correct_url_in_model_answer_without_matching_file_citation_fails(client, collection):
+    _, weather = collection
+    client.interactions.create.side_effect = [
+        function_request(),
+        full_reply(ANSWER, (PASSAGE, weather.metadata(1))),
+    ]
+    assert main(["--check-index"]) == 1
+    assert client.interactions.create.call_count == 2
+
+
+def test_empty_or_incomplete_full_store_fails_before_query(client, collection, monkeypatch):
+    monkeypatch.setattr(check, "MIN_ARTICLES", 30)
+    assert main(["--check-index"]) == 1
+    client.file_search_stores.documents.list.return_value = []
+    assert main(["--studio-query", check.QUESTION]) == 1
+    client.interactions.create.assert_not_called()
+
+
+@pytest.mark.parametrize("args", [["--studio-query", " "], ["--check-index", "--index"]])
+def test_invalid_full_query_arguments_do_not_call_provider(client, args):
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 2
+    check.genai.Client.assert_not_called()
+
+
+def test_failed_part_blocks_queries_until_its_replacement_is_active(client, collection):
+    _, weather = collection
+    docs = client.file_search_stores.documents.list.return_value
+    docs[-1] = managed_document(weather, 1, state="STATE_FAILED")
+    assert main(["--studio-query", "Which weather apps are supported?"]) == 1
+    client.interactions.create.assert_not_called()
+    docs.append(managed_document(weather, 1))
+    client.interactions.create.return_value = full_reply("Weather", (PASSAGE, weather.metadata(1)))
+    assert main(["--studio-query", "Which weather apps are supported?"]) == 0
+    client.interactions.create.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        full_reply(ANSWER),
+        function_request(query="How do I configure a different app?"),
+        function_request(name="other_function"),
+    ],
+)
+def test_full_demo_rejects_missing_or_unexpected_tool_calls(client, collection, reply):
+    client.interactions.create.return_value = reply
+    assert main(["--check-index"]) == 1
+    client.interactions.create.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Only bake for 30 minutes.",
+        "I can only support OptiSigns. Mix the ingredients and leave to rest.",
+        "I don’t know this. Preheat to 220°C.",
+    ],
+)
+def test_unrelated_advice_is_rejected_even_if_it_mentions_a_limitation(answer):
+    with pytest.raises(vector_store.StoreError):
+        check.verify_refusal(answer, {})
+
+
+def test_refusal_must_be_free_of_retrieved_citations():
+    answer = "I can’t help with baking. I only answer questions about OptiSigns."
+    check.verify_refusal(answer, {})
+    with pytest.raises(vector_store.StoreError):
+        check.verify_refusal(answer, {PASSAGE: check.ARTICLE_URL})
