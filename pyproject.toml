@@ -17,7 +17,8 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--strict-markers --disable-socket"
+# asyncio uses a Unix socket pair for FastAPI's in-process TestClient.
+addopts = "--strict-markers --disable-socket --allow-unix-socket"
 
 [tool.ruff]
 target-version = "py312"
@@ -27,7 +28,12 @@ line-length = 100
 select = ["E", "F", "I", "B", "UP"]
 
 [dependency-groups]
+chat = [
+    "fastapi>=0.168.3",
+    "uvicorn>=0.58.0",
+]
 dev = [
+    { include-group = "chat" },
     "pytest>=9.2.0",
     "pytest-socket>=0.8.1",
     "respx>=0.23.1",
