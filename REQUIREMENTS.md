@@ -20,9 +20,10 @@ Before building the full import, try the live support bot with a trial account.
 Choose one provider, OpenAI or Google Gemini. Verify that its hosted UI can
 query a store populated by a Python script. Use the same provider for the demo.
 
-The scope ends at the hosted assistant and the daily import. A custom chat
-interface, multi-provider support and automatic removal of missing articles
-are outside this build.
+The required scope covers the hosted assistant and the daily import.
+[Phase 7.5](docs/phases/07.5-chatbot.md) adds an optional chat interface
+if time permits. The [AI Studio demo](#demo-check) remains required.
+Multi-provider support and automatic removal of missing articles are out of scope.
 
 ## Required behavior
 

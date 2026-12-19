@@ -29,6 +29,9 @@ from a clean clone and inspect the cited answer and daily job output.
       counts are measured and how the job identifies changes.
 - [ ] Include the daily schedule, a link to real logs or the most recent
       sanitized run artifact, the demo screenshot and any remaining limitations.
+- [ ] If [Phase 7.5](07.5-chatbot.md) shipped, verify the chatbot link or
+      local run instructions from a reviewer's browser. Keep the AI Studio
+      screenshot alongside the optional demo.
 
 ## Reproduce from a clean clone
 

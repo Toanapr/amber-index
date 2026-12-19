@@ -38,5 +38,9 @@ uv run ruff format --check .
 All checks pass without live credentials or external API calls. If time
 remains, use these same commands in GitHub Actions.
 
+If the checks pass before 06:30, use the remaining time for the
+[optional chatbot](07.5-chatbot.md). Otherwise, continue to
+[final review](08-submission.md).
+
 **Outputs** · `tests/test_markdown.py`, `tests/test_sync.py`,
 `tests/test_scraper.py`, `tests/test_chunker.py` and small reusable fixtures.
