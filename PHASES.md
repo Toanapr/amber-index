@@ -6,10 +6,10 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** [Phase 06](docs/phases/06-deployment.md) deployed
-the importer to Railway with a daily schedule of 02:00 UTC. Both
-[manual cloud runs](docs/last-run.log) verified 112 active parts and skipped
-all 40 articles with zero uploads.
+**Current progress.** [Phase 07](docs/phases/07-tests.md) verified 201 tests
+locally and in a network-disabled Linux container. The suite checks the
+entire import with mocked Zendesk pages and a shared in-memory store.
+The [manual Railway runs](docs/last-run.log) remain the live deployment evidence.
 
 ## Eight phases
 
@@ -26,20 +26,18 @@ saved in the earlier phases.
 | [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Verified with 40 articles | All 112 parts are active. AI Studio cited the single-video guide. |
 | [05 · Sync only changes](docs/phases/05-delta-sync.md) | 75 min | Verified locally | Live repeats uploaded nothing. Fixture edits and recovery touched only the affected articles. |
 | [06 · Deploy the daily job](docs/phases/06-deployment.md) | 60 min | Deployed and scheduled | Railway confirmed the daily schedule. Two manual executions finished successfully. |
-| [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Planned | Offline tests cover conversion, retries, interrupted updates and recovery. |
+| [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Verified offline | 201 tests passed, including paginated imports, retry limits and recovery. Both Ruff checks passed. |
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Optional, planned | A reviewer types a question in the browser and gets a cited answer without pasting JSON. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | [Demo captured](docs/assistant-demo.png) | A reviewer can reproduce the run and open the screenshot and logs. |
 
 ## Next steps and time limits
 
-- **Next up is [Phase 07](docs/phases/07-tests.md).** Review the offline
-  tests against the acceptance criteria and cover any missing failure cases.
-- **Start [Phase 7.5](docs/phases/07.5-chatbot.md) only if Phase 07 finishes
-  early.** Preserve the full hour for [final review](docs/phases/08-submission.md)
-  starting at 06:30. Keep the required AI Studio screenshot either way.
+- **Next up is the [optional chatbot](docs/phases/07.5-chatbot.md)** if
+  time remains before 06:30. Keep the required AI Studio screenshot and
+  reserve the full hour for [final review](docs/phases/08-submission.md).
 - **Reserve 07:30–08:00 for fixes.** Prioritize failures that block a clean run
-  or leave a result unverifiable. Add CI only if time permits. At the eight-hour
-  mark, record any gaps and stop.
+  or leave a result unverifiable. Check the [CI workflow](.github/workflows/checks.yml)
+  after pushing. At the eight-hour mark, record any gaps and stop.
 
 ## Review criteria
 

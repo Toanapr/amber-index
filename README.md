@@ -55,4 +55,4 @@ active parts, one per file. Gemini keeps its internal chunk count private.
 
 Run `uv run python main.py --check-index` to verify citations and refusal.
 The [AI Studio screenshot](docs/assistant-demo.png) used a [manual function response](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check).
-Run `uv run pytest -q` for the offline suite.
+Run `uv run pytest -q` for the [offline suite](docs/phases/07-tests.md).

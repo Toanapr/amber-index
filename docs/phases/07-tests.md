@@ -1,46 +1,63 @@
 # Phase 07 · Test the pipeline
 
-[← Deployment](06-deployment.md) · [All phases](../../PHASES.md) · [Next → Final review](08-submission.md)
+[← Deployment](06-deployment.md) · [All phases](../../PHASES.md) · [Next → Optional chatbot](07.5-chatbot.md)
 
 **Planned time** · 05:30–06:30 · 60 minutes
 
-Test the failure modes that could lose instructions, break citations or
-upload duplicate documents. Extend the [existing setup tests](../../tests/test_setup.py)
-with `pytest`, `respx` and a fake implementation of the store client.
+**Verified on December 19, 2026 (UTC).** All 201 tests passed locally and
+in a Python 3.12 Linux container with networking disabled. Both Ruff checks
+passed. No live credentials were needed.
 
 ## Tasks
 
-- [ ] Reuse the HTML fixtures from Phase 03. Add two pages of sample
-      Zendesk records and representative file states for the store.
-- [ ] Cover Markdown conversion and synchronization first, then the other
-      cases below. Assert both the number of upload calls and the article
-      IDs sent.
-- [ ] Run the test and style checks below. Fix failures and rerun the
-      complete suite.
+- [x] Reuse the [guide](../../tests/fixtures/guide.html) and [code](../../tests/fixtures/code.html)
+      fixtures in a two-page Zendesk response. Simulate pending, active
+      and failed documents in a [shared fake store](../../tests/conftest.py).
+- [x] Check article IDs, part positions, file hashes and upload counts across
+      fresh workspaces. Keep the last complete version available during a retry.
+- [x] Run the suite and style checks. Add the same commands to
+      [GitHub Actions](../../.github/workflows/checks.yml).
 
-| Area | Scenario | Expected behavior |
+## What the tests verify
+
+| Area | Scenario | Verified behavior |
 | --- | --- | --- |
-| Markdown | Navigation, scripts, a TIP table, relative links, headings and multiline code | Keep the source URL and meaningful content, including code indentation. Remove page clutter. |
-| Sync | Run twice, then edit one article | Zero uploads on the second run. Only the changed ID is uploaded on the third. |
-| Recovery | The second part of a replacement fails | Keep the previous version available. Retry only the missing or failed parts. |
-| Pagination | Duplicate IDs across pages, a draft and an empty body | Read both pages and count eligible IDs once. |
-| Chunking | A long section with code and several headings | Keep the correct title, URL and order in every part. Respect the token budget. |
-| API errors | A 429 followed by success, then a separate invalid-key case | Retry a limited number of times for 429. Fail fast on invalid credentials and keep the key out of logs. |
+| [Markdown](../../tests/test_markdown.py) | A TIP table, relative links, headings, code and page clutter | Rendered instructions retain the citation, links and code whitespace. Navigation, scripts and marketing footers disappear. |
+| [Pagination](../../tests/test_scraper.py) | An older duplicate, a draft and an empty body across two pages | Only the latest eligible version survives. A failed second page preserves the previous snapshot. |
+| [Chunking](../../tests/test_chunker.py) | A long script between sibling headings | Every part fits the budget, repeats the correct context and preserves code lines in order. |
+| [Daily import](../../tests/test_sync.py) | Run twice, then edit one article | The repeat uploads nothing. Editing a title or public URL uploads only the changed ID. An incomplete scan stops before opening the store. |
+| [Recovery](../../tests/test_indexer.py) | A replacement fails on part two or remains pending | The previous version stays citable. A retry reuses active parts, including a pending upload that completed later. |
+| [SDK errors](../../tests/test_vector_store.py) | A transient 429, a persistent 429 and rejected credentials | Reads recover or stop after three attempts. Invalid credentials fail on the first attempt. The importer initiates each write once. |
+
+The tests simulated an HTTP 400 response with `API_KEY_INVALID` during
+upload and cleanup. The importer stops further writes on that error.
+An invalid document still allows independent articles to finish.
+With logging set to `INFO`, the SDK tests also check that retry messages
+and upload URLs keep mock credentials and session identifiers out of logs.
 
 ## Completion check
 
+Install the locked dependencies once. The remaining commands run offline.
+
 ```sh
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
+uv sync --locked
+uv run --locked --offline python main.py --check
+uv run --locked --offline pytest -q
+uv run --locked --offline ruff check .
+uv run --locked --offline ruff format --check .
 ```
 
-All checks pass without live credentials or external API calls. If time
-remains, use these same commands in GitHub Actions.
+Every test runs in a temporary directory with local credentials cleared.
+`pytest-socket` blocks network access. `respx` intercepts HTTP requests,
+including those from the Gemini SDK using the application's retry settings.
+The sync tests use a fresh article directory for every invocation while the
+in-memory store survives between invocations within one test.
 
-If the checks pass before 06:30, use the remaining time for the
-[optional chatbot](07.5-chatbot.md). Otherwise, continue to
-[final review](08-submission.md).
+Unit tests count characters for deterministic split boundaries. In a
+separate offline check, the production Docker image used its cached
+`cl100k_base` tokenizer against the saved 40-article snapshot.
+`--index --dry-run` produced 112 planned parts with a maximum of 800 tokens.
 
-**Outputs** · `tests/test_markdown.py`, `tests/test_sync.py`,
-`tests/test_scraper.py`, `tests/test_chunker.py` and small reusable fixtures.
+The workflow runs on pull requests and pushes to `main`. The results above
+come from local runs. The [live cloud log](../last-run.log) covers the
+separate [Phase 06 deployment](06-deployment.md).
