@@ -6,10 +6,10 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** [Phase 04](docs/phases/04-vector-store.md) indexed
-40 articles in 112 parts. A [fresh Docker repeat](docs/runs/phase-04.json)
-uploaded zero files. AI Studio cited the correct YouTube article after a
-manual function response.
+**Current progress.** [Phase 05](docs/phases/05-delta-sync.md) connects
+collection, conversion and indexing in one command. [Fresh Docker runs](docs/runs/phase-05.json)
+skipped all 40 unchanged articles. Offline tests verified that an interrupted
+update resumes with only the missing parts.
 
 ## Eight phases
 
@@ -24,17 +24,16 @@ saved in the earlier phases.
 | [02 · Collect Zendesk articles](docs/phases/02-zendesk.md) | 45 min | Verified with 40 articles | The collection contains at least 30 distinct articles, including the YouTube guide. |
 | [03 · Convert HTML to Markdown](docs/phases/03-markdown.md) | 45 min | Verified with 40 files | Each article has its own file. Three sample checks confirm links, headings and code survive conversion. |
 | [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Verified with 40 articles | All 112 parts are active. AI Studio cited the single-video guide. |
-| [05 · Sync only changes](docs/phases/05-delta-sync.md) | 75 min | Planned | A repeat run uploads nothing. An edit triggers uploads for only the affected article. |
-| [06 · Deploy the daily job](docs/phases/06-deployment.md) | 60 min | Docker ready | A cloud run finishes, emits a summary and has a daily schedule. |
+| [05 · Sync only changes](docs/phases/05-delta-sync.md) | 75 min | Verified locally | Live repeats uploaded nothing. Fixture edits and recovery touched only the affected articles. |
+| [06 · Deploy the daily job](docs/phases/06-deployment.md) | 60 min | Local Docker verified | A cloud run finishes, emits a summary and has a daily schedule. |
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Planned | Offline tests cover conversion, retries, interrupted updates and recovery. |
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Optional, planned | A reviewer types a question in the browser and gets a cited answer without pasting JSON. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | [Demo captured](docs/assistant-demo.png) | A reviewer can reproduce the run and open the screenshot and logs. |
 
 ## Next steps and time limits
 
-- **Next up is [Phase 05](docs/phases/05-delta-sync.md).** Connect collection,
-  conversion and indexing in one command. Verify replacement of edited
-  articles, including recovery after an interrupted update.
+- **Next up is [Phase 06](docs/phases/06-deployment.md).** Deploy the
+  importer to Railway, configure the daily schedule and save a cloud run log.
 - **Start [Phase 7.5](docs/phases/07.5-chatbot.md) only if Phase 07 finishes
   early.** Preserve the full hour for [final review](docs/phases/08-submission.md)
   starting at 06:30. Keep the required AI Studio screenshot either way.

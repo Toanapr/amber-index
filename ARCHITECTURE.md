@@ -7,19 +7,20 @@ imports because the provider keeps the searchable documents and their state.
 
 ## What runs today
 
-The [entry point](main.py) reads [settings](src/config.py). Public collection
-runs without a key. Only the explicit Gemini commands contact the AI provider.
+The [entry point](main.py) reads [settings](src/config.py). The default
+command runs one full import. Collection, conversion, the dry run and the
+offline setup check work without a Gemini key.
 
 | Command | Current behavior |
 | --- | --- |
 | `uv run python main.py --check` | Checks write access offline without a key. |
 | `uv run python main.py --collect` | Fetches the four public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
 | `uv run python main.py --convert` | Reads the saved snapshot offline and writes one complete Markdown file per article. |
-| `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The single-command daily job is planned for Phase 05. |
+| `uv run python main.py` | Fetches fresh articles, writes Markdown, syncs changes to Gemini and prints one JSON summary. |
 | `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
 | `uv run python main.py --sample-query "QUESTION"` | Returns passages from the existing Phase 01 sample. |
 | `uv run python main.py --index --dry-run` | Validates the saved articles and estimates part and token counts without contacting Gemini. |
-| `uv run python main.py --index` | Creates or reuses the full store, resumes incomplete uploads and reports indexing counts. |
+| `uv run python main.py --index` | Syncs from a validated local snapshot and its Markdown files. Includes the private store ID in the summary. |
 | `uv run python main.py --check-index` | Checks a cited YouTube answer and an unrelated question using the full store. |
 | `uv run python main.py --studio-query "QUESTION"` | Returns source passages from the full store for AI Studio. Neither query mode uploads files. |
 
@@ -27,9 +28,10 @@ The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
 [system prompt](prompts/optibot.txt) with the Python 3.12 job. The
 [setup](tests/test_setup.py), [collection](tests/test_scraper.py),
 [conversion](tests/test_markdown.py), [chunking](tests/test_chunker.py),
-[indexing](tests/test_indexer.py) and [provider](tests/test_provider_check.py)
-tests run offline. The Docker build also caches the tokenizer. The diagrams
-include the planned daily job and [incremental sync](docs/phases/05-delta-sync.md).
+[indexing](tests/test_indexer.py), [sync](tests/test_sync.py) and
+[provider](tests/test_provider_check.py) tests run offline. The Docker build
+also caches the tokenizer. The [daily schedule](docs/phases/06-deployment.md)
+is planned for Railway.
 
 ## Target system
 
@@ -64,19 +66,21 @@ resume with the missing parts.
 
 ```mermaid
 flowchart TD
-    cron["Railway daily cron job"] --> runner["Docker · main.py"]
+    cron["CLI or planned Railway cron"] --> runner["Docker · main.py"]
     runner --> source["Zendesk API"]
     source --> clean["Parse and clean HTML"]
     clean --> markdown["Convert to Markdown"]
-    markdown --> hash["SHA-256 hash"]
-    hash --> changed{"New, changed<br/>or incomplete?"}
-    changed -->|No| skip["Skip upload"]
-    changed -->|Yes| chunk["Split into source-labelled parts"]
-    chunk --> upload["Upload via Gemini API"]
+    markdown --> hash["Hash Markdown and split into parts"]
+    hash --> changed{"All expected parts active<br/>in the remote listing?"}
+    changed -->|Yes| cleanup["Remove obsolete documents if any"]
+    changed -->|No| upload["Poll pending parts and upload missing or failed parts"]
     upload --> store[("Gemini File Search store")]
-    store -->|Indexing complete| metadata["Verify active documents"]
-    metadata --> logs["Execution logs"]
-    skip --> logs
+    store --> ready{"Fresh listing confirms<br/>the complete version?"}
+    ready -->|Yes| cleanup
+    ready -->|No| preserve["Keep previous version and report failure"]
+    cleanup --> verify["Verify any deletions"]
+    verify --> logs["Run summary"]
+    preserve --> logs
     question["Reader question"] --> search["Gemini File Search"]
     store -.->|Indexed passages| search
     search --> bot["OptiBot assistant"]
@@ -94,9 +98,9 @@ remains searchable after the scheduled container exits.
 | [`src/scraper.py`](src/scraper.py) | Read public Zendesk pages with `httpx`. Validate each section and return one article per ID. |
 | [`src/markdown.py`](src/markdown.py) | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
 | [`src/chunker.py`](src/chunker.py) | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
-| [`src/indexer.py`](src/indexer.py) | Match ordered parts to remote metadata and count complete, skipped and failed articles. |
-| `src/sync.py` (Phase 05) | Replace changed versions and clean up old documents after the new version is ready. |
-| [`src/vector_store.py`](src/vector_store.py) | Select a dedicated store, validate remote documents, upload Markdown and wait for indexing with the Google Gen AI SDK. |
+| [`src/indexer.py`](src/indexer.py) | Resume uploads, verify replacements, clean up obsolete documents and count outcomes. |
+| [`src/sync.py`](src/sync.py) | Group remote versions, match expected positions and decide which documents can be retired. |
+| [`src/vector_store.py`](src/vector_store.py) | Select the store, validate metadata and handle Gemini reads, uploads, polling and individual document deletions. |
 | [`src/provider_check.py`](src/provider_check.py) | Verify model answers and return retrieved passages for AI Studio from the sample or full store. |
 
 The [exact system prompt](REQUIREMENTS.md#system-prompt) is shared by
@@ -129,8 +133,8 @@ unique IDs overall and the YouTube guide (`360051014713`).
 The [collection command](docs/phases/02-zendesk.md#run-the-collector)
 writes `<ARTICLE_DIR>/zendesk.json` in ID order. Each record preserves
 the original HTML, public URL, title, ID, section ID and update time.
-Only a complete scan can replace the previous snapshot. The planned
-daily import will fetch fresh articles each time.
+Only a complete scan can replace the previous snapshot. The daily command
+uses the same normalized text for the saved files, hashes and upload parts.
 
 The [offline converter](docs/phases/03-markdown.md) reads the snapshot
 and writes `<ARTICLE_DIR>/<id>-<slug>.md` in UTF-8. Each file begins with
@@ -176,9 +180,9 @@ these custom metadata fields at upload time.
 
 ## Synchronization and recovery
 
-The current `--index` command handles first imports, retries and unchanged
-runs. A version conflict stops the batch before it writes any files. Changed
-versions and cleanup below are planned for [Phase 05](docs/phases/05-delta-sync.md).
+Both the daily command and `--index` use the [same sync logic](docs/phases/05-delta-sync.md).
+Use the daily command for fresh data. A saved snapshot passed to `--index`
+can replace a newer version if the snapshot is stale.
 
 Use a dedicated store and a single writer. Pin `VECTOR_STORE_ID` on the cloud
 job using the full `fileSearchStores/...` resource name. When only `API_KEY`
@@ -202,10 +206,16 @@ leave position 2 missing. Local files can disappear between runs.
 | Current version is incomplete | Poll pending parts, reuse completed ones and retry only missing or failed positions. Count the article once when it finishes. |
 | A source page is missing or a listing failed | Report the incomplete run. Never interpret absence as permission to delete an article. |
 
-Use bounded timeouts and backoff for rate limits and temporary server errors.
-After an uncertain write, reconcile remote state before sending it again.
-Record an unresolved article as `failed` and continue with independent work.
-Readers may see both versions while the importer replaces an article.
+After uploads, read the full inventory again before deleting anything.
+Only remove [documents](https://ai.google.dev/api/file-search/documents)
+for a current source ID with a verified complete version. Confirm deletions
+with another listing. During an interrupted edit, citation checks use the
+previous complete version. If two complete versions remain, the check stops
+until cleanup resolves the ambiguity.
+
+Use bounded retries on reads. Send each write once and check remote state
+before retrying. Log unresolved article IDs to stderr and continue with
+independent articles. Authorization and rate-limit errors stop further writes.
 
 ## Operations
 
@@ -227,6 +237,7 @@ parts, the summary would look like this (expanded for readability).
   "run_id": "example",
   "time_utc": "2026-12-19T02:00:00Z",
   "fetched": 40,
+  "planned_parts": 112,
   "added": 0,
   "updated": 1,
   "skipped": 39,
@@ -234,6 +245,8 @@ parts, the summary would look like this (expanded for readability).
   "files_uploaded": 3,
   "files_indexed": 3,
   "chunks_indexed": 3,
+  "active_parts": 112,
+  "inventory_verified": true,
   "duration_s": 18
 }
 ```
@@ -243,4 +256,6 @@ Count each eligible article once. For a complete source scan,
 separately from files confirmed ready. `chunks_indexed` counts application
 parts newly confirmed ready during this run. Provider-internal embedding
 counts may differ. An unchanged rerun has zero new uploads and zero newly
-indexed parts.
+indexed parts. A failed listing or an incomplete article makes the run fail.
+If a stage aborts before the import finishes, the summary names it in
+`error_stage`. See the [local run logs](docs/runs/phase-05.json).

@@ -60,9 +60,8 @@ the run. Use a single writer for this store.
 
 The importer checks ownership and part hashes before writing. It polls
 pending parts, reuses active ones and uploads only missing or failed parts.
-A retry after an uncertain write starts with a fresh listing. A conflicting
-version stops the batch without removing existing documents. Replacing an
-edited article is part of [Phase 05](05-delta-sync.md).
+A retry after an uncertain write starts with a fresh listing. [Phase 05](05-delta-sync.md)
+adds safe replacement of edited articles and verification after cleanup.
 
 ## Read the summary
 
@@ -72,7 +71,7 @@ Keep the raw summary private because it contains the resource name.
 | Field | Meaning |
 | --- | --- |
 | `fetched`, `planned_parts` | Articles in the verified input and the number of upload parts they require. |
-| `added`, `skipped`, `failed` | Articles completed this run, already complete at startup or still incomplete. |
+| `added`, `updated`, `skipped`, `failed` | First completions, replacements, unchanged articles and failures. Phase 04 logs predate `updated`. |
 | `files_uploaded` | Uploads acknowledged during this run. An accepted file may still fail indexing. |
 | `files_indexed`, `chunks_indexed` | Newly active files and application parts. One Markdown file represents one part. |
 | `active_parts` | All expected part positions confirmed active, including files from previous runs. |

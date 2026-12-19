@@ -12,10 +12,10 @@ source once, emits a summary and exits.
 - [x] Build the [Dockerfile](../../Dockerfile) with Python 3.12 and
       `uv.lock`. Run `python main.py --check` without network access.
       Verify that the image excludes `.env`, Git metadata and planning files.
-- [ ] After the importer is implemented, export `API_KEY` in the host
+- [x] Pass `API_KEY` through the host
       environment, build with `docker build -t main.py .` and run
       `docker run --rm -e API_KEY main.py` twice.
-- [ ] Verify that `-v "$PWD/data:/app/data"` preserves Markdown after the
+- [x] Verify that `-v "$PWD/data:/app/data"` preserves Markdown after the
       container exits. Repeat without the mount to verify that change
       detection still works.
 - [ ] Deploy the image to Railway. Set the key as a service secret and pin
@@ -24,6 +24,9 @@ source once, emits a summary and exits.
 - [ ] Trigger one cloud execution. Link to accessible logs or keep a
       sanitized copy in `docs/last-run.log`. Capture the configured schedule
       if the dashboard requires a login.
+
+[Phase 05](05-delta-sync.md#live-gemini-runs) verified the local Docker
+steps with the live store. Cloud deployment and scheduling remain open.
 
 ## Completion check
 

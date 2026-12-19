@@ -6,10 +6,11 @@ follow. An operator should be able to run the import twice without sending
 unchanged articles again.
 
 **Current status.** [Gemini File Search](docs/phases/04-vector-store.md)
-holds 40 articles in 112 active parts. The [Docker repeat](docs/runs/phase-04.json)
-uploaded zero files. [AI Studio](docs/assistant-demo.png) answered the demo
-question using a manual function response. Edited-article replacement and the scheduled cloud job
-are pending. See [Architecture](ARCHITECTURE.md) and [README](README.md).
+holds 40 articles in 112 active parts. [Fresh Docker imports](docs/runs/phase-05.json)
+uploaded zero files. [Offline fixtures](docs/phases/05-delta-sync.md#simulated-changes-and-recovery)
+verified edited articles and interrupted replacements. [AI Studio](docs/assistant-demo.png)
+answered the demo question using a manual function response. The scheduled
+[cloud job](docs/phases/06-deployment.md) is pending.
 
 ## Scope
 

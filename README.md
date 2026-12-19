@@ -1,62 +1,55 @@
 # Amber Index
 
-Import public Zendesk articles into Gemini File Search. Each article keeps
-its own Markdown file and a public URL for citations.
+Sync public Zendesk articles to Gemini File Search. Each article keeps a
+complete Markdown file and a public URL for citations.
 
-[Eight phases and progress](PHASES.md) · [Requirements](REQUIREMENTS.md) · [Architecture](ARCHITECTURE.md)
+[Implementation plan](PHASES.md) · [Requirements](REQUIREMENTS.md) · [Architecture](ARCHITECTURE.md)
+
+## Run one import
+
+Copy [`.env.sample`](.env.sample) to `.env` and set a Gemini `API_KEY` privately.
+Environment variables take precedence. Leave `VECTOR_STORE_ID` blank to find or
+create `amber-index-articles`. Use one writer per store.
+
+```sh
+docker build -t main.py .
+docker run --rm --network none main.py --check
+docker run --rm --env-file .env main.py
+```
+
+With the key exported in your shell, use `docker run --rm -e API_KEY main.py`.
+Each run fetches fresh articles, writes Markdown and emits one JSON summary.
+Add `-v "$PWD/data:/app/data"` before the image name to retain the files.
 
 ## Prepare the articles
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). No key is needed here.
+With Python 3.12 and [uv](https://docs.astral.sh/uv/), run `uv sync --locked`
+then `uv run python main.py` for the same import. These optional steps need no key.
 
 ```sh
-uv sync --locked
-uv run python main.py --check
 uv run python main.py --collect
 uv run python main.py --convert
 uv run python main.py --index --dry-run
 ```
 
-[Collection](docs/phases/02-zendesk.md) and [conversion](docs/phases/03-markdown.md)
-write `zendesk.json` and one `<id>-<slug>.md` per article in `data/articles`.
-Override the path with `ARTICLE_DIR`. The first local dry run downloads
-the tokenizer if it is missing. Docker includes it.
+The [snapshot](docs/phases/02-zendesk.md) and [Markdown](docs/phases/03-markdown.md)
+go to `ARTICLE_DIR` (default `data/articles`). Docker caches the tokenizer.
+To sync these saved files with a key, run `uv run python main.py --index`.
+Its private `store_id` can be used to pin `VECTOR_STORE_ID`.
 
-## Index and verify
+## Verify the results
 
-Copy [`.env.sample`](.env.sample) to `.env` if needed and set a Gemini `API_KEY`
-privately. Environment variables take precedence. Leave `VECTOR_STORE_ID` blank
-to find or create `amber-index-articles`. Pin the returned `store_id` to reuse
-that exact store. The [sample check](docs/phases/01-ai-check.md) is separate.
+[Sync](docs/phases/05-delta-sync.md) compares each Zendesk ID and Markdown SHA-256
+with remote metadata. It keeps the previous version until all new parts are active.
+The [first import](docs/runs/phase-04.json) indexed 112 parts. [Fresh Docker runs](docs/runs/phase-05.json)
+skipped all 40 unchanged articles with zero uploads.
 
-```sh
-uv run python main.py --index
-uv run python main.py --check-index
-```
+The [chunker](docs/phases/04-vector-store.md) groups sections into files of up
+to 800 tokens (`cl100k_base`), including title, headings and `Article URL:`.
+Long sections overlap by up to 100 tokens of whole blocks. `files_uploaded`
+counts acknowledged uploads. `files_indexed` and `chunks_indexed` count newly
+active parts, one per file. Gemini keeps its internal chunk count private.
 
-The [indexer](docs/phases/04-vector-store.md) groups sections into Markdown
-parts of at most 800 tokens (`cl100k_base`), including title, headings and
-`Article URL:`. Long sections repeat up to 100 tokens of whole blocks.
-Each part is one uploaded file. `files_indexed` and `chunks_indexed` count
-parts newly confirmed active. Gemini's [document listing](https://ai.google.dev/api/file-search/documents)
-does not expose its internal chunk count. The [manual runs](docs/runs/phase-04.json)
-show 112 active parts and zero uploads on an unchanged repeat.
-Replacing edited articles is planned for [Phase 05](docs/phases/05-delta-sync.md).
-
-The [AI Studio screenshot](docs/assistant-demo.png) shows the cited answer.
-[Reproduce it](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check)
-by pasting the JSON from `--studio-query` into the function response field.
-
-## Docker and development
-
-After preparing the articles above, mount them read-only for indexing.
-
-```sh
-docker build -t amber-index:dev .
-docker run --rm --network none amber-index:dev --check
-docker run --rm --env-file .env -v "$PWD/data/articles:/app/data/articles:ro" \
-  amber-index:dev --index
-uv run pytest -q
-uv run ruff check .
-uv run ruff format --check .
-```
+Run `uv run python main.py --check-index` to verify citations and refusal.
+The [AI Studio screenshot](docs/assistant-demo.png) used a [manual function response](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check).
+Run `uv run pytest -q` for the offline suite.
