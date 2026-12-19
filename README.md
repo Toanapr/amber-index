@@ -4,6 +4,16 @@ A Python project for turning help-center articles into searchable Markdown.
 The current entry point checks configuration and write access locally. Article
 ingestion and indexing are planned.
 
+## Implementation plan
+
+**[Eight phases and progress](PHASES.md)** · [Requirements](REQUIREMENTS.md) · [Architecture](ARCHITECTURE.md)
+
+| Stage | Phases |
+| --- | --- |
+| Prepare the source | [01 Provider check](docs/phases/01-ai-check.md) · [02 Zendesk](docs/phases/02-zendesk.md) · [03 Markdown](docs/phases/03-markdown.md) |
+| Build and run the index | [04 Indexing](docs/phases/04-vector-store.md) · [05 Incremental sync](docs/phases/05-delta-sync.md) · [06 Deployment](docs/phases/06-deployment.md) |
+| Verify delivery | [07 Automated tests](docs/phases/07-tests.md) · [08 Final review](docs/phases/08-submission.md) |
+
 ## Quick start
 
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run from the repository root.
