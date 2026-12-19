@@ -1,7 +1,7 @@
 # Amber Index
 
-Amber Index collects public help articles from Zendesk. Gemini File Search
-currently uses a single sample. Markdown conversion and daily sync are planned.
+Amber Index turns public Zendesk articles into Markdown with source URLs.
+Gemini File Search currently uses a single sample. Full indexing is next.
 
 ## Implementation plan
 
@@ -15,18 +15,19 @@ currently uses a single sample. Markdown conversion and daily sync are planned.
 
 ## Quick start
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run these commands from
-the repository root. `--check` runs offline. `--collect` reads Zendesk without a key.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/). From the repository
+root, run the following commands without an API key.
 
 ```sh
 uv sync --locked
 uv run python main.py --check
 uv run python main.py --collect
+uv run python main.py --convert
 ```
 
-The [collector](docs/phases/02-zendesk.md) saves the original HTML and public
-URLs in `data/articles/zendesk.json`. Set `ARTICLE_DIR` to change the directory.
-An incomplete scan leaves the previous file intact.
+The [collector](docs/phases/02-zendesk.md) saves `data/articles/zendesk.json`.
+The [offline converter](docs/phases/03-markdown.md) writes one UTF-8
+`<id>-<slug>.md` per article next to it. Set `ARTICLE_DIR` to change the directory.
 
 ## Verify Gemini File Search
 
@@ -48,8 +49,10 @@ to pass the retrieved passages to the Playground. The full import is pending.
 docker build -t amber-index:dev .
 docker run --rm --network none amber-index:dev --check
 mkdir -p data/articles
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$PWD/data/articles:/app/data/articles" amber-index:dev --collect
+articles="$PWD/data/articles:/app/data/articles"
+docker run --rm --user "$(id -u):$(id -g)" -v "$articles" amber-index:dev --collect
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$articles" amber-index:dev --convert
 docker run --rm --env-file .env amber-index:dev --check-provider
 ```
 

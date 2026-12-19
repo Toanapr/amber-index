@@ -6,9 +6,9 @@ follow. An operator should be able to run the import twice without sending
 unchanged articles again.
 
 **Current status.** The [Zendesk collection](docs/phases/02-zendesk.md)
-contains 40 distinct articles. The [Gemini check](docs/phases/01-ai-check.md)
-uses one sample and a manual function response in AI Studio. Markdown
-conversion, full indexing and the cloud job are pending.
+produced [40 Markdown files](docs/phases/03-markdown.md). The
+[Gemini check](docs/phases/01-ai-check.md) uses one sample and a manual
+function response in AI Studio. Full indexing and the cloud job are pending.
 See [Architecture](ARCHITECTURE.md) for the proposed design and
 [README](README.md) for commands that work today.
 

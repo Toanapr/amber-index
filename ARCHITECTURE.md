@@ -14,14 +14,16 @@ runs without a key. Only the explicit Gemini commands contact the AI provider.
 | --- | --- |
 | `uv run python main.py --check` | Checks write access offline without a key. |
 | `uv run python main.py --collect` | Fetches the four public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
+| `uv run python main.py --convert` | Reads the saved snapshot offline and writes one complete Markdown file per article. |
 | `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The full import is pending. |
 | `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
 | `uv run python main.py --studio-query "QUESTION"` | Reads the existing sample store and emits JSON with cited passages for AI Studio. It cannot upload documents. |
 
 The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
 [system prompt](prompts/optibot.txt) with the Python 3.12 job. The
-[setup](tests/test_setup.py), [collection](tests/test_scraper.py) and
-[provider](tests/test_provider_check.py) tests run offline. The target
+[setup](tests/test_setup.py), [collection](tests/test_scraper.py),
+[conversion](tests/test_markdown.py) and [provider](tests/test_provider_check.py)
+tests run offline. The target
 design covers the remaining [requirements](REQUIREMENTS.md).
 
 ## Target system
@@ -83,7 +85,7 @@ remains searchable after the scheduled container exits.
 | --- | --- |
 | `main.py` and `src/config.py` | Load settings, keep `--check` offline, coordinate a single import, print a summary and set the exit code. |
 | [`src/scraper.py`](src/scraper.py) | Read public Zendesk pages with `httpx`. Validate each section and return one article per ID. |
-| `src/markdown.py` | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
+| [`src/markdown.py`](src/markdown.py) | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
 | `src/chunker.py` | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
 | `src/sync.py` | Compare local versions to remote metadata. Decide what to add, update, resume or skip. |
 | [`src/vector_store.py`](src/vector_store.py) | Look up test stores, upload Markdown and wait for indexing with the Google Gen AI SDK. Later phases add synchronization and cleanup. |
@@ -120,12 +122,16 @@ the original HTML, public URL, title, ID, section ID and update time.
 Only a complete scan can replace the previous snapshot. The planned
 daily import will fetch fresh articles each time.
 
-[Phase 03](docs/phases/03-markdown.md) will write
-`<ARTICLE_DIR>/<id>-<slug>.md` in UTF-8. Include the title as H1,
-then `Article URL: <html_url>` and the cleaned body. The public `html_url`
-is the citation target. Remove navigation and ads. Preserve link targets,
-heading order, lists and code whitespace. Convert single-column notice tables
-such as TIP into blockquotes and keep data tables intact.
+The [offline converter](docs/phases/03-markdown.md) reads the snapshot
+and writes `<ARTICLE_DIR>/<id>-<slug>.md` in UTF-8. Each file begins with
+the title as H1 and `Article URL: <html_url>`. Relative paths stay relative.
+Local links use the rendered heading IDs. The converter keeps code whitespace,
+turns notice tables into blockquotes and preserves rows in data tables.
+
+The converter stages the batch before replacing individual files. If a
+title changes, it removes the prior filename for that ID only when its
+bytes still match the local `.markdown-files.json` entry. Articles absent
+from the snapshot are left alone. Upload decisions use remote metadata.
 
 ### 2. Identify a version
 
