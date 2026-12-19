@@ -10,6 +10,7 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "google-genai" },
     { name = "httpx" },
+    { name = "markdown-it-py" },
     { name = "markdownify" },
     { name = "python-dotenv" },
     { name = "tiktoken" },
@@ -17,7 +18,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "markdown-it-py" },
     { name = "pytest" },
     { name = "respx" },
     { name = "ruff" },
@@ -28,6 +28,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "google-genai", specifier = ">=3.12.0" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "markdown-it-py", specifier = ">=4.4.0" },
     { name = "markdownify", specifier = ">=1.2.4" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "tiktoken", specifier = ">=0.14.0" },
@@ -35,7 +36,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "markdown-it-py", specifier = ">=4.4.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "respx", specifier = ">=0.23.1" },
     { name = "ruff", specifier = ">=0.17.8" },

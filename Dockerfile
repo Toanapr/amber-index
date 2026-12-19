@@ -9,6 +9,8 @@ ENV PYTHONUNBUFFERED=1 \
 COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project --no-cache
+ENV TIKTOKEN_CACHE_DIR=/app/token-cache
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 
 RUN useradd --create-home --uid 10001 app \
     && mkdir -p /app/data \

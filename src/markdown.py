@@ -261,7 +261,7 @@ def convert_article(article: Article) -> str:
     return f"# {title}\n\nArticle URL: {article.html_url}\n\n{body}\n"
 
 
-def _filename(article: Article) -> str:
+def article_filename(article: Article) -> str:
     title = unicodedata.normalize("NFKD", article.title).encode("ascii", "ignore").decode()
     slug = re.sub("[^a-z0-9]+", "-", title.lower()).strip("-")[:80].rstrip("-")
     return f"{article.id}-{slug or 'article'}.md"
@@ -284,7 +284,7 @@ def write_articles(articles: list[Article], directory: Path) -> list[Path]:
         for article in articles:
             if article.id in paths:
                 raise ConversionError(f"duplicate article {article.id}")
-            path = directory / _filename(article)
+            path = directory / article_filename(article)
             content = convert_article(article).encode("utf-8")
             (Path(pending) / path.name).write_bytes(content)
             current[path.name] = sha256(content).hexdigest()
