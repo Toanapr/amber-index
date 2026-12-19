@@ -148,7 +148,7 @@ def test_inventory_error_blocks_the_entire_batch_before_writes(fake, error):
         "unknown state": document(item, 2, state="STATE_UNSPECIFIED"),
     }[error]
     bad.name += "-other"
-    stores.documents.list.side_effect = lambda parent: iter([document(item, 1), bad])
+    stores.documents.list.side_effect = lambda parent, config: iter([document(item, 1), bad])
     with pytest.raises(StoreError):
         index_articles(client, STORE, [article(1), item])
     stores.upload_to_file_search_store.assert_not_called()
@@ -251,7 +251,7 @@ def test_incomplete_first_listing_prevents_writes_even_after_reading_a_page(fake
     client, stores, _ = fake
     item = article(90, 2)
 
-    def pages(*, parent):
+    def pages(*, parent, config):
         yield document(item, 1)
         raise TimeoutError("Failed to read page two")
 
@@ -291,7 +291,7 @@ def test_unverified_final_inventory_exits_nonzero_with_observed_counts(fake, mon
     summary = json.loads(result.out)
     assert summary["inventory_verified"] is False
     assert summary["active_parts"] == summary["files_indexed"] == len(docs) == 2
-    stores.documents.list.side_effect = lambda parent: list(docs.values())
+    stores.documents.list.side_effect = lambda parent, config: list(docs.values())
     assert main(["--index"]) == 0
     retry = json.loads(capsys.readouterr().out)
     assert retry["inventory_verified"] is True

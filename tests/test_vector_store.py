@@ -117,6 +117,7 @@ def test_document_inventory_reads_every_page_with_the_sdk(respx_mock):
     with gemini_client("offline-test") as client:
         assert active_metadata(client, STORE) == [ARTICLE.metadata(2), ARTICLE.metadata(1)]
     assert listing.call_count == 2
+    assert listing.calls[0].request.url.params["pageSize"] == "20"
     assert listing.calls[1].request.url.params["pageToken"] == "page-two"
 
 

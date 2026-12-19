@@ -130,7 +130,9 @@ def stored_part(store: str, document: types.Document) -> StoredPart:
 
 def read_inventory(client: genai.Client, store: str) -> Inventory:
     # Iterating the SDK pager fetches every page. Finish validation before any writes.
-    documents = client.file_search_stores.documents.list(parent=store)
+    documents = client.file_search_stores.documents.list(
+        parent=store, config=types.ListDocumentsConfig(page_size=20)
+    )
     return group_parts(stored_part(store, document) for document in documents)
 
 

@@ -42,7 +42,7 @@ def fake(monkeypatch):
     )
     names = count(1)
     documents = {}
-    stores.documents.list.side_effect = lambda parent: iter(list(documents.values()))
+    stores.documents.list.side_effect = lambda parent, config: iter(list(documents.values()))
     stores.documents.get.side_effect = lambda name: documents[name]
 
     def upload(*, file_search_store_name, file, config):

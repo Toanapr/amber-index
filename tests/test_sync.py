@@ -277,8 +277,8 @@ def test_cleanup_requires_a_verified_replacement_and_retries_without_uploads(
     delete = stores.documents.delete
     original_listing, original_delete = listing.side_effect, delete.side_effect
 
-    def incomplete(*, parent):
-        for doc in original_listing(parent=parent):
+    def incomplete(*, parent, config):
+        for doc in original_listing(parent=parent, config=config):
             if listing.call_count == 2 and document_metadata(doc)["chunk_index"] == "3":
                 if failure == "partial_listing":
                     raise TimeoutError("test-private")
