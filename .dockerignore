@@ -4,3 +4,7 @@
 !main.py
 !src/
 !src/**/*.py
+!examples/
+!examples/youtube.md
+!prompts/
+!prompts/optibot.txt

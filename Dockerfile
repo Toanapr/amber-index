@@ -15,5 +15,7 @@ RUN useradd --create-home --uid 10001 app \
     && chown app:app /app/data
 COPY main.py ./
 COPY src/ ./src/
+COPY examples/youtube.md ./examples/
+COPY prompts/optibot.txt ./prompts/
 USER app
 ENTRYPOINT ["python", "main.py"]

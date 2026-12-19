@@ -1,0 +1,16 @@
+[
+  {
+    "name": "search_uploaded_docs",
+    "description": "Search the uploaded OptiSigns help articles in Gemini File Search before answering a support question. Use only the returned passages and their Article URL lines.",
+    "parameters": {
+      "type": "OBJECT",
+      "properties": {
+        "query": {
+          "type": "STRING",
+          "description": "The user's support question, exactly as written."
+        }
+      },
+      "required": ["query"]
+    }
+  }
+]
