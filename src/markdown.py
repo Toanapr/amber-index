@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Iterable
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -269,6 +270,11 @@ def article_filename(article: Article) -> str:
 
 def write_articles(articles: list[Article], directory: Path) -> list[Path]:
     """Finish converting the batch before replacing any complete local files."""
+    return write_markdown(((article, convert_article(article)) for article in articles), directory)
+
+
+def write_markdown(records: Iterable[tuple[Article, str]], directory: Path) -> list[Path]:
+    """Stage the same normalized text that the daily job uses for versioning."""
     directory.mkdir(parents=True, exist_ok=True)
     # Use local hashes only to recognize our own old filenames after a title change.
     manifest = directory / ".markdown-files.json"
@@ -281,11 +287,11 @@ def write_articles(articles: list[Article], directory: Path) -> list[Path]:
     current = {}
     paths = {}
     with TemporaryDirectory(dir=directory) as pending:
-        for article in articles:
+        for article, markdown in records:
             if article.id in paths:
                 raise ConversionError(f"duplicate article {article.id}")
             path = directory / article_filename(article)
-            content = convert_article(article).encode("utf-8")
+            content = markdown.encode("utf-8")
             (Path(pending) / path.name).write_bytes(content)
             current[path.name] = sha256(content).hexdigest()
             paths[article.id] = path

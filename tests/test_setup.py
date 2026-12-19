@@ -25,7 +25,7 @@ def test_environment_overrides_dotenv_without_exposing_key(monkeypatch, capsys):
     settings = load_settings()
     assert settings.api_key == "from-environment"
     assert settings.vector_store_id == "test-store"
-    assert main([]) == 0
+    assert main(["--check"]) == 0
     assert Path("out").is_dir()
 
     output = capsys.readouterr()

@@ -54,52 +54,84 @@ def run_conversion(article_dir: Path) -> int:
     return 0
 
 
-def run_index(settings: Settings, *, dry_run: bool) -> int:
-    from src.chunker import ChunkError, prepare_index, token_count
-    from src.indexer import index_articles
-    from src.markdown import ConversionError
-    from src.scraper import CollectionError
-    from src.vector_store import collection_store, gemini_client
+def report_error(action: str, exc: Exception) -> None:
+    # SDK errors and signed upload URLs can include credentials. Never print the raw response.
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    status = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
+    if code == 429:
+        hint = "Check Gemini rate limits before retrying."
+    elif code in (400, 401, 403):
+        hint = "Check API_KEY and the project's Gemini access."
+    else:
+        hint = "Check the input files, network and Gemini configuration."
+    print(f"{action} failed ({status}). {hint}", file=sys.stderr)
+
+
+def run_index(settings: Settings, *, saved: bool, dry_run: bool) -> int:
+    from src.chunker import ChunkError, prepare_article, prepare_index, token_count
+    from src.indexer import IndexReport, index_articles
+    from src.markdown import ConversionError, convert_article, write_markdown
+    from src.scraper import CollectionError, collect_articles
+    from src.vector_store import StoreError, collection_store, gemini_client
 
     started = monotonic()
-    timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+    summary = {"run_id": str(uuid4()), "time_utc": datetime.now(UTC).isoformat(timespec="seconds")}
+    report = IndexReport(0, 0, inventory_verified=False)
+    stage = "collection"
     try:
-        articles = prepare_index(settings.article_dir)
-    except (ChunkError, ConversionError, CollectionError) as exc:
-        print(f"Index preparation failed: {exc}", file=sys.stderr)
-        return 1
-    except FileNotFoundError:
-        print("Missing snapshot. Run --collect and --convert first.", file=sys.stderr)
-        return 1
-    if dry_run:
-        sizes = [token_count(text) for article in articles for text in article.parts]
-        print(
-            json.dumps(
-                {
-                    "dry_run": True,
-                    "articles": len(articles),
-                    "planned_parts": len(sizes),
-                    "estimated_tokens": sum(sizes),
-                    "max_part_tokens": max(sizes),
-                }
-            )
-        )
-        return 0
+        if saved:
+            stage = "preparation"
+            articles = prepare_index(settings.article_dir)
+        else:
+            collection = collect_articles()
+            report.fetched = len(collection.articles)
+            collection.save(settings.article_dir / "zendesk.json")
+            stage = "conversion"
+            rendered = [(article, convert_article(article)) for article in collection.articles]
+            write_markdown(rendered, settings.article_dir)
+            stage = "preparation"
+            articles = [prepare_article(article, text) for article, text in rendered]
 
-    with gemini_client(settings.api_key) as client:
-        store = collection_store(client, settings.vector_store_id, create=True)
-        report = index_articles(client, store, articles)
-    print(
-        json.dumps(
-            {
-                "run_id": str(uuid4()),
-                "time_utc": timestamp,
-                "store_id": store,
-                **asdict(report),
-                "duration_s": round(monotonic() - started, 2),
-            }
-        )
-    )
+        report.fetched = len(articles)
+        report.planned_parts = sum(len(article.parts) for article in articles)
+        if dry_run:
+            sizes = [token_count(text) for article in articles for text in article.parts]
+            print(
+                json.dumps(
+                    {
+                        "dry_run": True,
+                        "articles": len(articles),
+                        "planned_parts": len(sizes),
+                        "estimated_tokens": sum(sizes),
+                        "max_part_tokens": max(sizes),
+                    }
+                )
+            )
+            return 0
+
+        stage = "store"
+        with gemini_client(settings.api_key) as client:
+            store = collection_store(client, settings.vector_store_id, create=True)
+            if saved:
+                # Keep the resource name out of the daily job's public logs.
+                summary["store_id"] = store
+            stage = "sync"
+            report = index_articles(client, store, articles)
+    except Exception as exc:
+        if isinstance(exc, (ChunkError, ConversionError, CollectionError, StoreError)):
+            print(f"{stage.capitalize()} failed: {exc}", file=sys.stderr)
+        elif isinstance(exc, FileNotFoundError) and stage == "preparation":
+            print("Missing snapshot. Run --collect and --convert first.", file=sys.stderr)
+        else:
+            report_error(stage.capitalize(), exc)
+        if dry_run:
+            return 1
+        summary["error_stage"] = stage
+        report.inventory_verified = False
+        report.failed = report.fetched - report.added - report.updated - report.skipped
+
+    summary.update(asdict(report), duration_s=round(monotonic() - started, 2))
+    print(json.dumps(summary))
     return int(bool(report.failed) or not report.inventory_verified)
 
 
@@ -107,34 +139,24 @@ def run_provider(settings: Settings, args: argparse.Namespace) -> int:
     from src.provider_check import check_index, check_provider
     from src.vector_store import StoreError
 
-    action = "Index" if args.index else "Provider check"
     try:
-        if args.index:
-            return run_index(settings, dry_run=args.dry_run)
         if args.check_index or args.studio_query is not None:
             check_index(settings, args.studio_query)
         else:
             check_provider(settings.api_key, args.sample_query)
     except StoreError as exc:
-        print(f"{action} failed: {exc}", file=sys.stderr)
+        print(f"Provider check failed: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
-        # SDK errors and signed upload URLs can include credentials. Never print the raw response.
-        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-        status = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
-        if code == 429:
-            hint = "Check Gemini rate limits before retrying."
-        elif code in (400, 401, 403):
-            hint = "Check API_KEY and the project's Gemini access."
-        else:
-            hint = "Check the input files, network and Gemini configuration."
-        print(f"{action} failed ({status}). {hint}", file=sys.stderr)
+        report_error("Provider check", exc)
         return 1
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Prepare help articles or check Amber Index.")
+    parser = argparse.ArgumentParser(
+        description="Fetch Zendesk articles, convert them to Markdown and sync changes to Gemini."
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--check", action="store_true", help="Check local setup offline, without a key."
@@ -148,7 +170,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Convert the saved Zendesk snapshot to Markdown offline.",
     )
     mode.add_argument(
-        "--index", action="store_true", help="Index the validated Markdown files in Gemini."
+        "--index",
+        action="store_true",
+        help="Sync changes from saved Markdown without fetching Zendesk.",
     )
     parser.add_argument(
         "--dry-run",
@@ -196,14 +220,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_conversion(settings.article_dir)
         if not args.check and not args.dry_run and not settings.api_key:
             parser.error("Set API_KEY in the environment or .env, or run with --check.")
-        if (
-            args.index
-            or args.check_provider
-            or args.check_index
-            or args.studio_query
-            or args.sample_query
-        ):
+        if args.check_provider or args.check_index or args.studio_query or args.sample_query:
             return run_provider(settings, args)
+        if not args.check:
+            return run_index(settings, saved=args.index, dry_run=args.dry_run)
 
         settings.article_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryFile(dir=settings.article_dir) as probe:

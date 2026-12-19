@@ -11,7 +11,7 @@ from markdown_it import MarkdownIt
 
 from src.config import MIN_ARTICLES, SECTION_IDS, YOUTUBE_ARTICLE_ID
 from src.markdown import article_filename, convert_article
-from src.scraper import load_snapshot
+from src.scraper import Article, load_snapshot
 
 MAX_TOKENS = 800
 OVERLAP = 100
@@ -193,6 +193,16 @@ def split_markdown(
     return tuple(parts)
 
 
+def prepare_article(article: Article, markdown: str) -> ArticleParts:
+    """Use the full normalized file for identity across different part boundaries."""
+    return ArticleParts(
+        article.id,
+        article.html_url,
+        sha256(markdown.encode("utf-8")).hexdigest(),
+        split_markdown(markdown),
+    )
+
+
 def prepare_index(directory: Path) -> list[ArticleParts]:
     """Validate all inputs before authorizing the first provider write."""
     articles = load_snapshot(directory / "zendesk.json")
@@ -207,15 +217,8 @@ def prepare_index(directory: Path) -> list[ArticleParts]:
         path = directory / article_filename(article)
         if path.is_symlink() or not path.is_file():
             raise ChunkError(f"Missing or stale Markdown for article {article.id}. Run --convert.")
-        content = path.read_bytes()
-        if content != convert_article(article).encode():
+        markdown = convert_article(article)
+        if path.read_bytes() != markdown.encode("utf-8"):
             raise ChunkError(f"Stale Markdown for article {article.id}. Run --convert.")
-        prepared.append(
-            ArticleParts(
-                article.id,
-                article.html_url,
-                sha256(content).hexdigest(),
-                split_markdown(content.decode("utf-8")),
-            )
-        )
+        prepared.append(prepare_article(article, markdown))
     return prepared
