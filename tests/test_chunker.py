@@ -1,10 +1,13 @@
 """Exercise Markdown packing without downloading tokenizer files in the offline suite."""
 
+import json
 from hashlib import sha256
+from unittest.mock import Mock
 
 import pytest
 
-from src import chunker
+from main import main
+from src import chunker, vector_store
 from src.chunker import ChunkError, prepare_index, split_markdown
 from src.config import SECTION_IDS, YOUTUBE_ARTICLE_ID
 from src.markdown import write_articles
@@ -128,6 +131,48 @@ def test_index_preparation_hashes_complete_file_and_each_part_without_changing_i
             "chunk_index": str(position),
             "chunk_count": str(len(article.parts)),
         }
+
+
+@pytest.mark.parametrize(
+    "problem", ["missing", "symlink", "modified", "sections", "count", "guide"]
+)
+def test_invalid_batch_never_reaches_gemini(collection, monkeypatch, problem):
+    monkeypatch.setenv("API_KEY", "test-only")
+    connect = Mock()
+    monkeypatch.setattr(vector_store, "gemini_client", connect)
+    if problem == "missing":
+        collection.unlink()
+    elif problem == "symlink":
+        other = collection.rename(collection.with_suffix(".copy"))
+        collection.symlink_to(other)
+    elif problem == "modified":
+        collection.write_text("Local notes")
+    elif problem == "sections":
+        monkeypatch.setattr(chunker, "SECTION_IDS", SECTION_IDS)
+    elif problem == "count":
+        monkeypatch.setattr(chunker, "MIN_ARTICLES", 30)
+    else:
+        monkeypatch.setattr(chunker, "YOUTUBE_ARTICLE_ID", 123)
+    assert main(["--index"]) == 1
+    connect.assert_not_called()
+
+
+def test_dry_run_needs_no_key_and_does_not_connect(collection, monkeypatch, capsys):
+    connect = Mock()
+    monkeypatch.setattr(vector_store, "gemini_client", connect)
+    (article,) = prepare_index(collection.parent)
+    assert main(["--index", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "dry_run": True,
+        "articles": 1,
+        "planned_parts": len(article.parts),
+        "estimated_tokens": sum(map(len, article.parts)),
+        "max_part_tokens": max(map(len, article.parts)),
+    }
+    for args in (["--index"], ["--dry-run"], ["--check", "--dry-run"]):
+        with pytest.raises(SystemExit):
+            main(args)
+    connect.assert_not_called()
 
 
 def test_heading_only_sections_survive_before_a_sibling():

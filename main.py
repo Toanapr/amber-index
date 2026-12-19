@@ -1,11 +1,16 @@
-"""Collect and convert Zendesk articles or check the local and Gemini setups."""
+"""Collect, convert and index Zendesk articles, or verify setup and retrieval."""
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryFile
+from time import monotonic
+from uuid import uuid4
 
-from src.config import load_settings
+from src.config import Settings, load_settings
 
 
 def run_collection(article_dir: Path, page_size: int) -> int:
@@ -49,20 +54,66 @@ def run_conversion(article_dir: Path) -> int:
     return 0
 
 
-def run_provider_check(api_key: str, studio_query: str | None) -> int:
+def run_index(settings: Settings, *, dry_run: bool) -> int:
+    from src.chunker import ChunkError, prepare_index, token_count
+    from src.indexer import index_articles
+    from src.markdown import ConversionError
+    from src.scraper import CollectionError
+    from src.vector_store import collection_store, gemini_client
+
+    started = monotonic()
+    timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+    try:
+        articles = prepare_index(settings.article_dir)
+    except (ChunkError, ConversionError, CollectionError) as exc:
+        print(f"Index preparation failed: {exc}", file=sys.stderr)
+        return 1
+    except FileNotFoundError:
+        print("Missing snapshot. Run --collect and --convert first.", file=sys.stderr)
+        return 1
+    if dry_run:
+        sizes = [token_count(text) for article in articles for text in article.parts]
+        print(
+            json.dumps(
+                {
+                    "dry_run": True,
+                    "articles": len(articles),
+                    "planned_parts": len(sizes),
+                    "estimated_tokens": sum(sizes),
+                    "max_part_tokens": max(sizes),
+                }
+            )
+        )
+        return 0
+
+    with gemini_client(settings.api_key) as client:
+        store = collection_store(client, settings.vector_store_id, create=True)
+        report = index_articles(client, store, articles)
+    print(
+        json.dumps(
+            {
+                "run_id": str(uuid4()),
+                "time_utc": timestamp,
+                "store_id": store,
+                **asdict(report),
+                "duration_s": round(monotonic() - started, 2),
+            }
+        )
+    )
+    return int(bool(report.failed) or not report.inventory_verified)
+
+
+def run_provider(settings: Settings, args: argparse.Namespace) -> int:
     from src.provider_check import check_provider
     from src.vector_store import StoreError
 
+    action = "Index" if args.index else "Provider check"
     try:
-        check_provider(api_key, studio_query)
+        if args.index:
+            return run_index(settings, dry_run=args.dry_run)
+        check_provider(settings.api_key, args.studio_query)
     except StoreError as exc:
-        print(f"Provider check failed: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(
-            f"Provider check failed ({type(exc).__name__}). Check the sample, prompt and network.",
-            file=sys.stderr,
-        )
+        print(f"{action} failed: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
         # SDK errors and signed upload URLs can include credentials. Never print the raw response.
@@ -73,8 +124,8 @@ def run_provider_check(api_key: str, studio_query: str | None) -> int:
         elif code in (400, 401, 403):
             hint = "Check API_KEY and the project's Gemini access."
         else:
-            hint = "Check Gemini availability and the request configuration."
-        print(f"Provider check failed ({status}). {hint}", file=sys.stderr)
+            hint = "Check the input files, network and Gemini configuration."
+        print(f"{action} failed ({status}). {hint}", file=sys.stderr)
         return 1
     return 0
 
@@ -92,6 +143,14 @@ def main(argv: list[str] | None = None) -> int:
         "--convert",
         action="store_true",
         help="Convert the saved Zendesk snapshot to Markdown offline.",
+    )
+    mode.add_argument(
+        "--index", action="store_true", help="Index the validated Markdown files in Gemini."
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate --index inputs and count parts without Gemini.",
     )
     parser.add_argument(
         "--page-size", type=int, help="Zendesk page size for --collect (1 to 100, default 100)."
@@ -111,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--studio-query requires a nonblank question.")
     if args.page_size is not None and (not args.collect or not 1 <= args.page_size <= 100):
         parser.error("--page-size requires --collect and a value between 1 and 100.")
+    if args.dry_run and not args.index:
+        parser.error("--dry-run requires --index.")
 
     try:
         settings = load_settings()
@@ -118,10 +179,10 @@ def main(argv: list[str] | None = None) -> int:
             return run_collection(settings.article_dir, args.page_size or 100)
         if args.convert:
             return run_conversion(settings.article_dir)
-        if not args.check and not settings.api_key:
+        if not args.check and not args.dry_run and not settings.api_key:
             parser.error("Set API_KEY in the environment or .env, or run with --check.")
-        if (args.check_provider or args.studio_query is not None) and settings.api_key:
-            return run_provider_check(settings.api_key, args.studio_query)
+        if args.index or args.check_provider or args.studio_query is not None:
+            return run_provider(settings, args)
 
         settings.article_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryFile(dir=settings.article_dir) as probe:
