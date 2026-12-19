@@ -44,6 +44,35 @@ First verify that Playground can query a store populated through the API.
 If this fails, try [Gemini File Search](https://ai.google.dev/gemini-api/docs/file-search)
 with AI Studio before committing to a provider.
 
+### Processing flow
+
+For each article, the importer compares the SHA-256 hash of its Markdown
+with the version in the store. It skips the upload only when the hash matches
+and all parts are indexed. [Interrupted uploads](#synchronization-and-recovery)
+resume with the missing parts.
+
+```mermaid
+flowchart TD
+    cron["Railway daily cron job"] --> runner["Docker · main.py"]
+    runner --> source["Zendesk API"]
+    source --> clean["Parse and clean HTML"]
+    clean --> markdown["Convert to Markdown"]
+    markdown --> hash["SHA-256 hash"]
+    hash --> changed{"New, changed<br/>or incomplete?"}
+    changed -->|No| skip["Skip upload"]
+    changed -->|Yes| upload["Chunk and upload via API"]
+    upload --> store[("OpenAI vector store")]
+    store -->|Indexing complete| metadata["Update file metadata"]
+    metadata --> logs["Execution logs"]
+    skip --> logs
+    store -.->|Reader question| search["OpenAI File Search"]
+    search --> bot["OptiBot assistant"]
+    bot --> answer["Answer with article URLs"]
+```
+
+The dashed branch runs when a reader asks a question. The assistant can
+search the indexed articles after the scheduled container exits.
+
 ### Component boundaries
 
 | Component | Responsibility in the target design |
