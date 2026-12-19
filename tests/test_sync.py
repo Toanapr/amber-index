@@ -2,6 +2,8 @@
 
 import json
 from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -10,11 +12,12 @@ from google.genai import errors, types
 
 from main import main
 from src import chunker
-from src.config import MIN_ARTICLES, SECTION_IDS, YOUTUBE_ARTICLE_ID
+from src.config import MIN_ARTICLES, SECTION_IDS, YOUTUBE_ARTICLE_ID, load_settings
 from src.scraper import ORIGIN
 from src.vector_store import active_metadata, document_metadata
 
 MULTIPART = "<p>" + "First step. " * 110 + "</p><p>" + "Next step. " * 40 + "</p>"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def record(article_id):
@@ -45,6 +48,32 @@ def source(monkeypatch, respx_mock):
         url = f"{ORIGIN}/api/v2/help_center/en-us/sections/{section}/articles.json"
         respx_mock.get(url).mock(side_effect=page)
     return rows
+
+
+@pytest.fixture
+def paginated_guide(source, respx_mock):
+    """Put an old copy on page one and the current guide on page two."""
+    guide = source[YOUTUBE_ARTICLE_ID]
+    guide["body"] = "\n".join(
+        (FIXTURES / name).read_text(encoding="utf-8") for name in ("guide.html", "code.html")
+    )
+    section = guide["section_id"]
+    endpoint = f"{ORIGIN}/api/v2/help_center/en-us/sections/{section}/articles"
+    following = f"{endpoint}?page[after]=guide%2B2&page[size]=100"
+    first = [
+        row
+        for row in source.values()
+        if row["section_id"] == section and row["id"] != YOUTUBE_ARTICLE_ID
+    ]
+    first.append(guide | {"updated_at": "2026-12-17T10:00:00Z", "body": "<p>Old guide.</p>"})
+    draft = record(501) | {"section_id": section, "draft": True}
+    empty = record(502) | {"section_id": section, "body": "<p>&nbsp;</p>"}
+    respx_mock.get(endpoint + ".json").respond(
+        json={"articles": first, "meta": {"has_more": True}, "links": {"next": following}}
+    )
+    return respx_mock.get(following).respond(
+        json={"articles": [draft, guide, empty], "meta": {"has_more": False}}
+    )
 
 
 @pytest.fixture
@@ -100,6 +129,51 @@ def versions(docs, article_id):
     }
 
 
+def test_paginated_import_keeps_the_latest_guide_from_html_to_upload(
+    run, paginated_guide, source, fake
+):
+    _, stores, docs = fake
+    guide = source[YOUTUBE_ARTICLE_ID]
+    first = run()
+    assert first["added"] == MIN_ARTICLES
+    assert first["files_uploaded"] == first["files_indexed"] == MIN_ARTICLES + 1
+    assert uploads(stores) == [(i, 1) for i in sorted(source)] + [(YOUTUBE_ARTICLE_ID, 2)]
+    directory = load_settings().article_dir
+    (path,) = directory.glob(f"{YOUTUBE_ARTICLE_ID}-*.md")
+    markdown = path.read_text(encoding="utf-8")
+    assert "Old guide." not in markdown and "trackClicks" not in markdown
+    assert "> **TIP**" in markdown and "[playback help](../playback)" in markdown
+    assert 'if visible:\n    print("a  b")\n\n    print("```")' in markdown
+
+    fields = list(versions(docs, YOUTUBE_ARTICLE_ID).values())
+    assert {m["source_url"] for m in fields} == {guide["html_url"]}
+    assert {m["content_hash"] for m in fields} == {sha256(path.read_bytes()).hexdigest()}
+    header = f"# {guide['title']}\n\nArticle URL: {guide['html_url']}\n\n"
+    before, after = markdown.split("\n\n## Room source\n")
+    expected = [before + "\n", header + "## Room source\n" + after]
+    assert [m["part_hash"] for m in fields] == [
+        sha256(text.encode()).hexdigest() for text in expected
+    ]
+
+    assert run()["skipped"] == MIN_ARTICLES
+    assert paginated_guide.call_count == 2 and not uploads(stores)
+    stores.documents.delete.assert_not_called()
+
+
+def test_lost_second_page_aborts_before_opening_the_store(run, paginated_guide, fake):
+    _, stores, docs = fake
+    run()
+    original = set(docs)
+    paginated_guide.respond(404)
+    report = run(1)
+    assert report["error_stage"] == "collection" and not report["inventory_verified"]
+    assert report["files_uploaded"] == 0 and set(docs) == original
+    stores.list.assert_not_called()
+    stores.documents.list.assert_not_called()
+    stores.documents.delete.assert_not_called()
+    assert not uploads(stores)
+
+
 def test_four_fresh_imports_only_publish_new_and_changed_ids(run, source, fake, respx_mock):
     _, stores, docs = fake
     first = run()
@@ -139,6 +213,7 @@ def test_title_and_public_url_are_part_of_the_version(run, source, fake, field, 
     _, stores, docs = fake
     run()
     previous = versions(docs, 1)
+    assert run()["skipped"] == MIN_ARTICLES and not uploads(stores)
     source[1][field] = replacement
     changed = run()
     assert changed["updated"] == 1 and changed["skipped"] == MIN_ARTICLES - 1

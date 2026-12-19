@@ -57,6 +57,28 @@ def test_fenced_heading_stays_code_and_oversize_fences_keep_indentation():
     assert [line for p in parts for line in p[len(prefix) :].splitlines()[1:-1]] == lines
 
 
+def test_long_script_stays_under_its_own_subheading_between_siblings():
+    parent = HEADER + "## Player\n\n"
+    intro = "### Connect\n\n" + "Pair the screen. " * 3 + "Save."
+    lines = ["## Play in order", *(f"    play('clip-{i}')" for i in range(16))]
+    script = "### Startup\n\n```python\n" + "\n".join(lines) + "\n```"
+    ending = "### Playback\n\n" + "Check the playlist. " * 3 + "Done."
+    markdown = parent + "\n\n".join([intro, script, ending]) + "\n"
+    limit = len(parent + ending + "\n")
+    parts = split_markdown(markdown, limit=limit, overlap=0)
+
+    assert len(parts) > 3
+    assert all(len(part) <= limit and part.startswith(parent) for part in parts)
+    assert parts[0] == parent + intro + "\n" and parts[-1] == parent + ending + "\n"
+    prefix = parent + "### Startup\n\n```python\n"
+    suffix = "\n```\n"
+    restored = []
+    for part in parts[1:-1]:
+        assert part.startswith(prefix) and part.endswith(suffix)
+        restored.extend(part[len(prefix) : -len(suffix)].splitlines())
+    assert restored == lines
+
+
 def test_oversize_table_repeats_header_and_keeps_each_row_intact():
     table = "| Name | ID |\n| --- | --- |\n"
     rows = [f"| Device {i} | {i} |" for i in range(10)]

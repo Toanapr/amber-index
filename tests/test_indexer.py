@@ -7,7 +7,7 @@ import pytest
 from google.genai import errors, types
 
 from main import main
-from src import chunker
+from src import chunker, vector_store
 from src.chunker import ArticleParts
 from src.indexer import index_articles
 from src.vector_store import FULL_STORE_NAME, SAMPLE_STORE_NAME, StoreError, collection_store
@@ -100,6 +100,37 @@ def test_non_contiguous_positions_and_pending_parts_do_not_trigger_duplicate_upl
     assert report.files_uploaded == 1 and report.files_indexed == 2
     stores.upload_to_file_search_store.assert_called_once()
     assert stores.upload_to_file_search_store.call_args.kwargs["file"].name.endswith("-002.md")
+
+
+def test_pending_replacement_times_out_then_becomes_active_without_reupload(fake, monkeypatch):
+    client, stores, docs = fake
+    old = document(article(31, 1), 1)
+    old.name += "-old"
+    replacement = article(31, 2)
+    first = document(replacement, 1)
+    pending = document(replacement, 2, state="STATE_PENDING")
+    docs.update({doc.name: doc for doc in (old, first, pending)})
+    elapsed = 0
+
+    def advance(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        assert elapsed <= 90
+
+    monkeypatch.setattr(vector_store, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(vector_store, "sleep", advance)
+    interrupted = index_articles(client, STORE, [replacement])
+    assert elapsed == 90 and interrupted.failed == 1 and interrupted.active_parts == 1
+    assert vector_store.active_metadata(client, STORE) == [vector_store.document_metadata(old)]
+    stores.documents.delete.assert_not_called()
+    stores.upload_to_file_search_store.assert_not_called()
+
+    pending.state = types.DocumentState.STATE_ACTIVE
+    retry = index_articles(client, STORE, [replacement])
+    assert retry.skipped == 1 and retry.active_parts == 2 and retry.failed == 0
+    assert set(docs) == {first.name, pending.name}
+    stores.documents.delete.assert_called_once()
+    stores.upload_to_file_search_store.assert_not_called()
 
 
 @pytest.mark.parametrize(

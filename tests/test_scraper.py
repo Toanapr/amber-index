@@ -145,6 +145,8 @@ def test_retry_then_success_honors_retry_after(status, respx_mock, isolated):
 @pytest.mark.parametrize(
     ("failure", "attempts", "reason"),
     [
+        (httpx.Response(401, text="private-error-body"), 1, "HTTP 401"),
+        (httpx.Response(403, text="private-error-body"), 1, "HTTP 403"),
         (httpx.Response(404, text="private-error-body"), 1, "HTTP 404"),
         (httpx.Response(429, headers={"Retry-After": "120"}), 1, "Retry-After"),
         (httpx.Response(429, headers={"Retry-After": "bad"}), 1, "Retry-After"),
@@ -184,6 +186,7 @@ def test_failed_page_preserves_previous_snapshot(
         (page([], NEXT), "empty page"),
         (page([]), "no eligible articles"),
         (page([record(draft=True)]), "no eligible articles"),
+        (page([record(draft="false")]), "draft status"),
         (page([record(locale=None)]), "locale"),
         (page([{"draft": False, "locale": "en-us"}]), "missing article body"),
         (page([record(body=42)]), "invalid article body"),
@@ -191,6 +194,7 @@ def test_failed_page_preserves_previous_snapshot(
         (page([record(section_id=999)]), "ID or section"),
         (page([record(title=" ")]), "metadata"),
         (page([record(updated_at="invalid")]), "updated_at"),
+        (page([record(updated_at="2026-12-18T12:00:00")]), "updated_at"),
     ],
 )
 def test_incomplete_source_stops_the_scan(payload, message, respx_mock):

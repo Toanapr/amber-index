@@ -88,6 +88,19 @@ def test_keep_useful_descriptions_and_exclude_volatile_markup():
     assert convert_article(replace(source, body=changed, updated_at="2026-12-20T00:00:00Z")) == md
 
 
+def test_marketing_footer_is_removed_without_losing_support_instructions():
+    source = article(
+        '<h2>Pair a display</h2><p>Email <a href="mailto:help@example.org">support</a> '
+        "with the pairing code.</p><p>That’s all!</p>"
+        '<p>If you have any additional questions, <a href="mailto:info@example.org">'
+        "contact us</a>.</p>"
+    )
+    html = render(convert_article(source))
+    assert [a["href"] for a in html.select("a")] == ["mailto:help@example.org"]
+    assert "Email support with the pairing code." in html.get_text()
+    assert "That’s all!" not in html.get_text() and "additional questions" not in html.get_text()
+
+
 def test_stream_urls_warning_and_embed_example_render_as_text():
     md = convert_article(fixture("code.html"))
     html = render(md)
