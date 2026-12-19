@@ -5,9 +5,9 @@ A reader should get a short answer and a link to the instructions they can
 follow. An operator should be able to run the import twice without sending
 unchanged articles again.
 
-**Current status.** The repository contains a working local setup check,
-Docker image definition and configuration tests. Collection, indexing,
-assistant verification and the daily cloud run are still pending.
+**Current status.** The [one-article Gemini check](docs/phases/01-ai-check.md)
+passed in Python, Docker and AI Studio. The Playground test used a manual
+function response. Full collection, indexing and the cloud job are pending.
 See [Architecture](ARCHITECTURE.md) for the proposed design and
 [README](README.md) for commands that work today.
 

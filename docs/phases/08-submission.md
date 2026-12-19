@@ -11,7 +11,9 @@ from a clean clone and inspect the cited answer and daily job output.
 
 - [ ] Connect the full store from Phase 04, confirm the
       [system prompt](../../REQUIREMENTS.md#system-prompt) and start a
-      fresh conversation in Playground or AI Studio.
+      fresh conversation in [AI Studio](01-ai-check.md#reproduce-the-ai-studio-check).
+      Use the full-store query from Phase 04 and disclose the manual function
+      response when reproducing the demo.
 - [ ] Ask **“How do I add a YouTube video?”**. Compare the response with the
       [original guide](https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns).
       Check for Files/Assets → Apps → YouTube, pasting the URL and selecting Save.

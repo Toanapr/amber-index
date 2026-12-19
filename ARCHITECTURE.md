@@ -7,20 +7,21 @@ imports because the provider keeps the searchable documents and their state.
 
 ## What runs today
 
-The [entry point](main.py) currently performs **local checks only**. Both
-commands read [settings](src/config.py), create the output directory if needed
-and test write access with a temporary file.
+The [entry point](main.py) reads [settings](src/config.py). Only the
+explicit Gemini commands contact the provider.
 
 | Command | Current behavior |
 | --- | --- |
-| `uv run python main.py --check` | Works offline without an API key. Leaves no probe file behind. |
-| `uv run python main.py` | Also requires a nonblank `API_KEY`. It does not contact a provider or validate the key remotely. |
+| `uv run python main.py --check` | Checks write access offline without a key. |
+| `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The full import is pending. |
+| `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
+| `uv run python main.py --studio-query "QUESTION"` | Reads the existing sample store and emits JSON with cited passages for AI Studio. It cannot upload documents. |
 
-The [Dockerfile](Dockerfile) runs the same entry point as an unprivileged user.
-Python 3.12 and the project dependencies are declared in
-[`pyproject.toml`](pyproject.toml) and pinned in [`uv.lock`](uv.lock).
-The [setup tests](tests/test_setup.py) cover these behaviors. The remaining
-sections describe the **target design** for the [requirements](REQUIREMENTS.md).
+The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
+[system prompt](prompts/optibot.txt) with the Python 3.12 job. The
+[setup](tests/test_setup.py) and [provider](tests/test_provider_check.py)
+tests run offline. The following design extends this proof to the full
+[requirements](REQUIREMENTS.md).
 
 ## Target system
 
@@ -37,12 +38,12 @@ flowchart TB
     assistant -->|Answer with source URLs| reader
 ```
 
-Use one provider for indexing and retrieval. The proposed integration is
-OpenAI [Responses with File Search](https://developers.openai.com/api/docs/guides/tools-file-search).
-The [Assistants API was retired](https://developers.openai.com/api/docs/assistants/migration).
-First verify that Playground can query a store populated through the API.
-If this fails, try [Gemini File Search](https://ai.google.dev/gemini-api/docs/file-search)
-with AI Studio before committing to a provider.
+[Gemini File Search](https://ai.google.dev/gemini-api/docs/file-search) is
+the selected provider. The [Phase 01 check](docs/phases/01-ai-check.md)
+uses `gemini-3.5-flash-lite` with the Interactions API and a separate store
+created with `models/gemini-embedding-2`. Only File Search is enabled in
+the Python request. The tested Playground exposed Function calling and
+required a manual transfer of the retrieved passages as JSON.
 
 ### Processing flow
 
@@ -60,18 +61,20 @@ flowchart TD
     markdown --> hash["SHA-256 hash"]
     hash --> changed{"New, changed<br/>or incomplete?"}
     changed -->|No| skip["Skip upload"]
-    changed -->|Yes| upload["Chunk and upload via API"]
-    upload --> store[("OpenAI vector store")]
-    store -->|Indexing complete| metadata["Update file metadata"]
+    changed -->|Yes| chunk["Split into source-labelled parts"]
+    chunk --> upload["Upload via Gemini API"]
+    upload --> store[("Gemini File Search store")]
+    store -->|Indexing complete| metadata["Verify active documents"]
     metadata --> logs["Execution logs"]
     skip --> logs
-    store -.->|Reader question| search["OpenAI File Search"]
+    question["Reader question"] --> search["Gemini File Search"]
+    store -.->|Indexed passages| search
     search --> bot["OptiBot assistant"]
     bot --> answer["Answer with article URLs"]
 ```
 
-The dashed branch runs when a reader asks a question. The assistant can
-search the indexed articles after the scheduled container exits.
+The dashed arrow shows the evidence retrieved for a question. The store
+remains searchable after the scheduled container exits.
 
 ### Component boundaries
 
@@ -82,11 +85,15 @@ search the indexed articles after the scheduled container exits.
 | `src/markdown.py` | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
 | `src/chunker.py` | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
 | `src/sync.py` | Compare local versions to remote metadata. Decide what to add, update, resume or skip. |
-| `src/vector_store.py` | Isolate provider SDK calls for store lookup, file listing, upload, attachment, polling and removal. |
+| [`src/vector_store.py`](src/vector_store.py) | Look up test stores, upload Markdown and wait for indexing with the Google Gen AI SDK. Later phases add synchronization and cleanup. |
+| [`src/provider_check.py`](src/provider_check.py) | Check the one-article answer and return retrieved passages for AI Studio. |
 
-The assistant runs in the provider UI with the [exact system prompt](REQUIREMENTS.md#system-prompt).
-Only the selected store supplies evidence. No chat server, separate vector
-database or continuously running worker is needed.
+The [exact system prompt](REQUIREMENTS.md#system-prompt) is shared by
+Python and AI Studio. The [Playground function](examples/search_uploaded_docs.json)
+takes the user's question. An operator runs `--studio-query` with that
+question and returns the JSON to the function response field. Python
+extracts source text from file citations. The hosted model writes the answer.
+The daily import runs independently of this manual demo step.
 
 ## From article to searchable parts
 
@@ -123,15 +130,16 @@ crawl of identical content produces the same hash.
 ### 3. Split for retrieval
 
 Keep the full file locally. Group sections into upload parts of at most
-800 tokens using `tiktoken`, including a repeated title, heading context and
-source URL. This lets a passage from the middle of a long article support a
-citation. Split long sections at paragraph boundaries with up to 100 tokens
-of overlap. Preserve complete steps, code fences and table rows where possible.
+800 tokens estimated with `tiktoken`, including a repeated title, heading
+context and source URL. A passage from any part of the article can then
+support a citation. Split long sections at paragraph boundaries with up to
+100 tokens of overlap. Preserve complete steps, code fences and table rows
+where possible. Gemini may count tokens differently.
 
-Upload one Markdown file per part through the Python SDK. For OpenAI, request
-[static chunking](https://developers.openai.com/api/docs/guides/retrieval) of
-1,600 tokens with zero overlap to avoid re-splitting small files. Verify the
-applied settings. Store these attributes on each managed file.
+Upload one Markdown file per part through the Python SDK. Gemini handles
+[internal chunking](https://aistudio.google.com/docs/file-search#chunking-configuration).
+The importer counts its own parts after confirming document state. Include
+these custom metadata fields at upload time.
 
 | Attribute | Meaning |
 | --- | --- |
@@ -143,29 +151,31 @@ applied settings. Store these attributes on each managed file.
 ## Synchronization and recovery
 
 Use a dedicated store and a single writer. Pin `VECTOR_STORE_ID` on the cloud
-job. When only `API_KEY` is supplied, look up a uniquely named, project-owned
-store. Create it only after a successful lookup finds none. Fail on an
-ambiguous match or an inaccessible configured ID.
+job using the full `fileSearchStores/...` resource name. When only `API_KEY`
+is supplied, look up the full collection by its unique display name. Keep
+the `amber-index-phase-01` sample store separate. Create a store only when
+a successful lookup finds none. Fail on an ambiguous match or inaccessible
+configured ID. Verify document ownership before changing any existing data.
 
-Read every page of [remote file metadata](https://developers.openai.com/api/reference/resources/vector_stores/subresources/files/methods/list)
-before planning writes. Poll indexing until completion, terminal failure or a
-deadline. A version is complete when **every expected position**
-has a successfully indexed file. Three records for positions 1, 1 and 3 still
+Read every page of [document metadata](https://aistudio.google.com/api-reference/file-search/documents/list-documents)
+before planning writes. Poll the upload operation, check for errors and
+wait for each document to reach `STATE_ACTIVE` before the deadline.
+A version is complete when **every expected position** has a successfully
+indexed file. Three records for positions 1, 1 and 3 still
 leave position 2 missing. Local files can disappear between runs.
 
 | Remote state for an article | Action |
 | --- | --- |
 | No version exists | Upload all parts. Count `added` once all parts are ready. |
 | Current hash is complete | Reuse the files and count `skipped`. Finish any pending cleanup without uploading again. |
-| A different version is complete | Upload the replacement. Keep the previous version attached until the new one is complete, then detach the old files and count `updated`. |
+| A different version is complete | Upload the replacement. Keep the previous version attached until the new one is complete, then remove the old managed documents and count `updated`. |
 | Current version is incomplete | Poll pending parts, reuse completed ones and retry only missing or failed positions. Count the article once when it finishes. |
 | A source page is missing or a listing failed | Report the incomplete run. Never interpret absence as permission to delete an article. |
 
 Use bounded timeouts and backoff for rate limits and temporary server errors.
 After an uncertain write, reconcile remote state before sending it again.
 Record an unresolved article as `failed` and continue with independent work.
-Readers can briefly see both versions while indexing or after
-[eventually consistent removal](https://developers.openai.com/api/docs/guides/retrieval).
+Readers may see both versions while the importer replaces an article.
 
 ## Operations
 

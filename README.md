@@ -1,8 +1,8 @@
 # Amber Index
 
-A Python project for turning help-center articles into searchable Markdown.
-The current entry point checks configuration and write access locally. Article
-ingestion and indexing are planned.
+A Python job for turning public help articles into searchable Markdown.
+The one-article check works with Gemini File Search. Full ingestion and
+daily synchronization are planned.
 
 ## Implementation plan
 
@@ -16,32 +16,41 @@ ingestion and indexing are planned.
 
 ## Quick start
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run from the repository root.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/). From the repository root,
+run the offline setup check. It tests write access without credentials.
 
 ```sh
 uv sync --locked
 uv run python main.py --check
 ```
 
-The check creates `data/articles/` if needed, tests write access and removes its
-temporary file. It needs no API key and makes no network requests.
+## Verify Gemini File Search
 
-## Configuration
+Copy [`.env.sample`](.env.sample) to `.env` if needed. Set `API_KEY` privately
+to a Gemini API key. Environment variables override the file.
 
-Copy `.env.sample` to `.env` for local settings. Environment variables override
-the file. Keep `.env` private.
+```sh
+uv run python main.py --check-provider
+```
 
-| Variable | Purpose |
-| --- | --- |
-| `API_KEY` | Required when running without `--check`. Only its presence is checked. |
-| `VECTOR_STORE_ID` | Optional identifier for an existing document store. |
-| `ARTICLE_DIR` | Output directory. Defaults to `data/articles`. |
+Python uploads or reuses [one sample](examples/youtube.md) in a dedicated
+test store, then asks Gemini how to add a YouTube video. The check requires
+a File Search citation and the expected public URL in the answer.
+One active sample counts as one application chunk. A repeat run reports
+zero new uploads and still makes a model request.
+
+Follow the [AI Studio instructions](docs/phases/01-ai-check.md#reproduce-the-ai-studio-check)
+to pass retrieved passages to the Playground through Function calling.
+`VECTOR_STORE_ID` is reserved for the full import. `ARTICLE_DIR` defaults to
+`data/articles`. Running without a flag still checks only local setup and
+the presence of `API_KEY`.
 
 ## Docker
 
 ```sh
 docker build -t amber-index:dev .
 docker run --rm --network none amber-index:dev --check
+docker run --rm --env-file .env amber-index:dev --check-provider
 ```
 
 ## Development

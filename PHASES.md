@@ -6,9 +6,10 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** The Python environment and the Docker image both pass
-the [offline setup check](README.md#quick-start). Article ingestion, retrieval
-and the daily cloud job still need to be implemented and verified.
+**Current progress.** [Phase 01](docs/phases/01-ai-check.md) verified a
+cited answer from one Gemini File Search document. The Playground test
+uses a manual function response. The next step is to collect the full
+article set. Daily uploads and deployment remain unverified.
 
 ## Eight phases
 
@@ -18,7 +19,7 @@ fixes**. Time windows are estimates measured from the start of the build.
 
 | Phase | Budget | Status | Completion check |
 | --- | ---: | --- | --- |
-| [01 · Verify the AI provider](docs/phases/01-ai-check.md) | 30 min | Planned | The hosted assistant cites a single article uploaded by Python. |
+| [01 · Verify the AI provider](docs/phases/01-ai-check.md) | 30 min | Verified with a manual UI step | The hosted assistant cites a single article uploaded by Python. |
 | [02 · Collect Zendesk articles](docs/phases/02-zendesk.md) | 45 min | Setup ready | The collection contains at least 30 distinct articles, including the YouTube guide. |
 | [03 · Convert HTML to Markdown](docs/phases/03-markdown.md) | 45 min | Planned | Each article has its own file. Three sample checks confirm links, headings and code survive conversion. |
 | [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Planned | The full collection is searchable and the indexing counts are recorded. |
@@ -27,13 +28,13 @@ fixes**. Time windows are estimates measured from the start of the build.
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Planned | Offline tests cover conversion, retries, interrupted updates and recovery. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Planned | A reviewer can reproduce the run and open the screenshot and logs. |
 
-## Sequencing and fallback
+## Next steps and time limits
 
-- **Start with [Phase 01](docs/phases/01-ai-check.md).** The main uncertainty is
-  whether the provider UI can query the same store populated through the API.
-- **If access is blocked after 30 minutes**, continue with Phases 02 and 03 and
-  their offline tests. Resolve provider access before uploading the full
-  collection in Phase 04. Use the hosted UI for the demo.
+- **Next up is [Phase 02](docs/phases/02-zendesk.md).** Collection and
+  Markdown conversion can run offline against fixtures once samples are saved.
+- **In Phase 04**, switch the demo query to the full store. The Phase 01
+  store should contain only its sample. Repeat the hosted UI check using
+  passages retrieved from the full collection.
 - **Reserve 07:30–08:00 for fixes.** Prioritize failures that block a clean run
   or leave a result unverifiable. Add CI only if time permits. At the eight-hour
   mark, record any gaps and stop.
