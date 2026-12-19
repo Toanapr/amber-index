@@ -2,10 +2,9 @@
 !pyproject.toml
 !uv.lock
 !main.py
-!src/
 !src/**/*.py
-!examples/
+src/chat.py
+src/chat_api.py
 !examples/youtube.md
 !examples/search_uploaded_docs.json
-!prompts/
 !prompts/optibot.txt
