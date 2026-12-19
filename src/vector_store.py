@@ -1,6 +1,9 @@
 """Gemini File Search operations shared by the provider check and importer."""
 
+import logging
 import re
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -17,14 +20,25 @@ EMBEDDING_MODEL = "models/gemini-embedding-2"
 WRITE_OPTIONS = types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1))
 
 
-def gemini_client(api_key: str) -> genai.Client:
-    return genai.Client(
-        api_key=api_key,
-        http_options={
-            "timeout": 45_000,
-            "retry_options": {"attempts": 3, "initial_delay": 1, "max_delay": 5},
-        },
-    )
+@contextmanager
+def gemini_client(api_key: str) -> Iterator[genai.Client]:
+    # SDK retries can log raw responses and HTTP clients can log signed upload URLs.
+    def warnings_only(record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.WARNING
+
+    with ExitStack() as stack:
+        for name in ("google_genai._api_client", "httpx", "httpx2"):
+            logger = logging.getLogger(name)
+            logger.addFilter(warnings_only)
+            stack.callback(logger.removeFilter, warnings_only)
+        with genai.Client(
+            api_key=api_key,
+            http_options={
+                "timeout": 45_000,
+                "retry_options": {"attempts": 3, "initial_delay": 1, "max_delay": 5},
+            },
+        ) as client:
+            yield client
 
 
 def is_invalid_api_key(exc: Exception) -> bool:
