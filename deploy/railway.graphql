@@ -1,0 +1,24 @@
+# Apply only to the importer service. Its Dockerfile supplies the entry point.
+mutation ConfigureImport($serviceId: String!, $environmentId: String!) {
+  serviceInstanceUpdate(
+    serviceId: $serviceId
+    environmentId: $environmentId
+    input: {
+      dockerfilePath: "Dockerfile"
+      cronSchedule: "0 2 * * *"
+      restartPolicyType: NEVER
+    }
+  )
+}
+
+query ImportSchedule($serviceId: String!, $environmentId: String!) {
+  serviceInstance(serviceId: $serviceId, environmentId: $environmentId) {
+    serviceName
+    dockerfilePath
+    cronSchedule
+    nextCronRunAt
+    restartPolicyType
+    numReplicas
+    startCommand
+  }
+}
