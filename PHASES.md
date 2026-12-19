@@ -6,10 +6,11 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** [Phase 7.5](docs/phases/07.5-chatbot.md) runs locally.
-The [browser demo](docs/chat-demo.png) answered YouTube, weather and calendar
-questions with working links and declined an unrelated request. The
-[daily job](docs/last-run.log) continues to run separately on Railway.
+**Current progress.** The [final review](docs/phases/08-submission.md)
+verified the public evidence and repeated the live import in three fresh
+containers. Each run skipped 40 unchanged articles and confirmed 112 active
+parts. The [AI Studio answer](docs/assistant-demo.png) and the
+[local chatbot](docs/phases/07.5-chatbot.md) use the same collection.
 
 ## Eight phases
 
@@ -28,16 +29,15 @@ saved in the earlier phases.
 | [06 · Deploy the daily job](docs/phases/06-deployment.md) | 60 min | Deployed and scheduled | Railway confirmed the daily schedule. Two manual executions finished successfully. |
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Verified offline | 201 tests passed, including paginated imports, retry limits and recovery. Both Ruff checks passed. |
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Verified locally | The browser opened three cited guides. An unrelated question returned no sources. Retry worked after a simulated failure. |
-| [08 · Review the submission](docs/phases/08-submission.md) | 60 min | [Demo captured](docs/assistant-demo.png) | A reviewer can reproduce the run and open the screenshot and logs. |
+| [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Verified locally | The [Docker checks](docs/runs/phase-08.json) passed. The [screenshot](docs/assistant-demo.png) and [cloud log](docs/last-run.log) opened without sign-in. |
 
-## Next steps and time limits
+## Review notes
 
-- **Next up is the [final review](docs/phases/08-submission.md).** Reserve
-  the full hour to reproduce the setup and verify the evidence. Include
-  both the required AI Studio screenshot and the local chat instructions.
-- **Reserve 07:30–08:00 for fixes.** Prioritize failures that block a clean run
-  or leave a result unverifiable. Check the [CI workflow](.github/workflows/checks.yml)
-  after pushing. At the eight-hour mark, record any gaps and stop.
+The review found that an owner-only checkout prevented the non-root
+importer from reading its source. The [Dockerfile](Dockerfile) now sets
+read permissions explicitly. The [CI workflow](.github/workflows/checks.yml)
+includes a regression check. See the [remaining limitations](docs/phases/08-submission.md#limits-of-the-evidence)
+for the manual AI Studio step and the scope of the Railway logs.
 
 ## Review criteria
 

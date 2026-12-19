@@ -116,5 +116,5 @@ limits and the exact schedule are [design decisions](ARCHITECTURE.md).
 - [x] Keep the README to one page. Include setup, local execution,
       chunking and counting rules, the demo image and a working link to
       cloud logs or the latest sanitized run artifact.
-- [ ] Check all evidence from a reviewer's account or a signed-out session.
-      Record any unmet requirements.
+- [x] Check the published evidence from a signed-out session and
+      [record the limitations](docs/phases/08-submission.md#limits-of-the-evidence).
