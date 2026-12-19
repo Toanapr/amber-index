@@ -1,12 +1,13 @@
 """Gemini File Search operations shared by the provider check and importer."""
 
 import re
-from collections import defaultdict
 from pathlib import Path
 from time import monotonic, sleep
 
 from google import genai
 from google.genai import types
+
+from src.sync import Inventory, StoredPart, StoreError, group_parts
 
 SAMPLE_STORE_NAME = "amber-index-phase-01"
 FULL_STORE_NAME = "amber-index-articles"
@@ -14,10 +15,6 @@ EMBEDDING_MODEL = "models/gemini-embedding-2"
 
 # Reconcile an uncertain write by listing remote state on the next run.
 WRITE_OPTIONS = types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1))
-
-
-class StoreError(RuntimeError):
-    """A store or document could not be verified."""
 
 
 def gemini_client(api_key: str) -> genai.Client:
@@ -88,39 +85,49 @@ def managed_metadata(attributes: dict) -> bool:
     )
 
 
-def list_documents(client: genai.Client, store: str) -> list[types.Document]:
+def _check_name(store: str, name: str | None) -> None:
+    if not name or not re.fullmatch(re.escape(store) + r"/documents/[a-zA-Z0-9_-]+", name):
+        raise StoreError("Unexpected document outside the selected store.")
+
+
+def stored_part(store: str, document: types.Document) -> StoredPart:
+    _check_name(store, document.name)
+    states = {
+        types.DocumentState.STATE_ACTIVE: "active",
+        types.DocumentState.STATE_PENDING: "pending",
+        types.DocumentState.STATE_FAILED: "failed",
+    }
+    if document.state not in states:
+        raise StoreError("Unknown document state. Retry after checking the store.")
+    return StoredPart(document.name, document_metadata(document), states[document.state])
+
+
+def read_inventory(client: genai.Client, store: str) -> Inventory:
     # Iterating the SDK pager fetches every page. Finish validation before any writes.
-    documents = list(client.file_search_stores.documents.list(parent=store))
-    for document in documents:
-        if not document.name or not document.name.startswith(f"{store}/documents/"):
-            raise StoreError("Unexpected document outside the selected store.")
-        document_metadata(document)
-    return documents
+    documents = client.file_search_stores.documents.list(parent=store)
+    return group_parts(stored_part(store, document) for document in documents)
+
+
+def delete_document(client: genai.Client, store: str, part: StoredPart) -> None:
+    """Remove one verified document and its chunks, leaving the store itself intact."""
+    _check_name(store, part.name)
+    if not managed_metadata(part.metadata):
+        raise StoreError("Cannot remove an unmanaged document.")
+    client.file_search_stores.documents.delete(
+        name=part.name,
+        config=types.DeleteDocumentConfig(force=True, http_options=WRITE_OPTIONS),
+    )
 
 
 def active_metadata(client: genai.Client, store: str) -> list[dict[str, str]]:
-    """Require one complete, active version per source before accepting its citations."""
+    """Keep citing the complete version during an interrupted replacement."""
     active = []
-    versions = {}
-    failed_articles = set()
-    positions = defaultdict(set)
-    for doc in list_documents(client, store):
-        fields = document_metadata(doc)
-        article = fields["article_id"]
-        if doc.state == types.DocumentState.STATE_FAILED:
-            failed_articles.add(article)
-            continue
-        if doc.state != types.DocumentState.STATE_ACTIVE:
-            raise StoreError("Indexing is still in progress. Retry once the import finishes.")
-        version = (fields["content_hash"], fields["source_url"], int(fields["chunk_count"]))
-        if versions.setdefault(article, version) != version:
-            raise StoreError(f"Multiple versions of article {article} are in the store.")
-        if fields["chunk_index"] in positions[article]:
-            raise StoreError(f"Duplicate active part for article {article}.")
-        positions[article].add(fields["chunk_index"])
-        active.append(fields)
-    incomplete = any(len(positions[k]) != count for k, (_, _, count) in versions.items())
-    if not active or failed_articles.difference(versions) or incomplete:
+    for article_id, versions in read_inventory(client, store).items():
+        complete = [version for version in versions.values() if version.complete]
+        if len(complete) != 1:
+            raise StoreError(f"Expected one complete version for article {article_id}. Retry sync.")
+        active.extend(part.metadata for part in complete[0].parts.values())
+    if not active:
         raise StoreError("The collection is empty or incomplete. Run --index first.")
     return active
 
@@ -142,6 +149,11 @@ def wait_for_document(
     if document.state != types.DocumentState.STATE_ACTIVE:
         raise StoreError("The document did not reach STATE_ACTIVE.")
     return document
+
+
+def resume_upload(client: genai.Client, part: StoredPart) -> types.Document:
+    document = client.file_search_stores.documents.get(name=part.name)
+    return wait_for_document(client, document, monotonic() + 90)
 
 
 def start_upload(
@@ -174,8 +186,7 @@ def finish_upload(
         operation = client.operations.get(operation)
     if operation.error or not operation.response or not operation.response.document_name:
         raise StoreError("Gemini could not index the upload.")
-    if not operation.response.document_name.startswith(f"{store}/documents/"):
-        raise StoreError("The uploaded document belongs to a different store.")
+    _check_name(store, operation.response.document_name)
     document = client.file_search_stores.documents.get(name=operation.response.document_name)
     return wait_for_document(client, document, deadline)
 

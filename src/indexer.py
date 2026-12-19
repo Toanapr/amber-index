@@ -4,19 +4,18 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
 
 from google import genai
-from google.genai import types
 
 from src.chunker import ArticleParts
+from src.sync import StoredPart, StoreError, SyncPlan, plan_sync
 from src.vector_store import (
-    StoreError,
-    document_metadata,
+    delete_document,
     finish_upload,
-    list_documents,
+    read_inventory,
+    resume_upload,
     start_upload,
-    wait_for_document,
+    stored_part,
 )
 
 
@@ -25,6 +24,7 @@ class IndexReport:
     fetched: int
     planned_parts: int
     added: int = 0
+    updated: int = 0
     skipped: int = 0
     failed: int = 0
     files_uploaded: int = 0
@@ -34,42 +34,20 @@ class IndexReport:
     inventory_verified: bool = True
 
 
-def _positions(
-    documents: list[types.Document], articles: list[ArticleParts]
-) -> dict[tuple[int, int], types.Document]:
-    """Check the entire inventory before uploading or counting any article."""
-    expected = {article.article_id: article for article in articles}
-    positions = {}
-    for doc in documents:
-        fields = document_metadata(doc)
-        article_id, index = int(fields["article_id"]), int(fields["chunk_index"])
-        article = expected.get(article_id)
-        if not article or doc.state == types.DocumentState.STATE_FAILED:
-            continue
-        if index > len(article.parts) or fields != article.metadata(index):
-            raise StoreError(
-                f"Version conflict for article {article_id}. Existing files preserved."
-            )
-        if (article_id, index) in positions:
-            raise StoreError(f"Duplicate document for article {article_id}, part {index}.")
-        positions[article_id, index] = doc
-    return positions
-
-
 def _ensure_part(
     client: genai.Client,
     store: str,
     directory: Path,
     article: ArticleParts,
     index: int,
-    existing: types.Document | None,
+    existing: StoredPart | None,
     report: IndexReport,
-) -> None:
-    if existing and existing.state == types.DocumentState.STATE_ACTIVE:
-        return
+) -> StoredPart:
+    if existing and existing.state == "active":
+        return existing
     fields = article.metadata(index)
     if existing:
-        document = wait_for_document(client, existing, monotonic() + 90)
+        document = resume_upload(client, existing)
     else:
         path = directory / f"{article.article_id}-{article.content_hash[:12]}-{index:03d}.md"
         path.write_bytes(article.parts[index - 1].encode("utf-8"))
@@ -77,83 +55,99 @@ def _ensure_part(
         if not operation.error:
             report.files_uploaded += 1
         document = finish_upload(client, store, operation)
-    if (
-        not document.name
-        or not document.name.startswith(f"{store}/documents/")
-        or document_metadata(document) != fields
-    ):
+    part = stored_part(store, document)
+    if part.metadata != fields or (existing and part.name != existing.name):
         raise StoreError("Active document does not match the submitted part.")
+    return part
 
 
-def _summarize(
-    report: IndexReport,
+def _stop_writes(exc: Exception, context: str) -> bool:
+    # Never echo a provider response or signed upload URL.
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    reason = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
+    print(f"{context} error={reason}", file=sys.stderr)
+    return code in (401, 403, 429)
+
+
+def _upload_missing(
+    client: genai.Client,
+    store: str,
     articles: list[ArticleParts],
-    before: set[tuple[int, int]],
-    active: set[tuple[int, int]],
-) -> IndexReport:
-    report.active_parts = len(active)
-    report.files_indexed = report.chunks_indexed = len(active - before)
-    for article in articles:
-        keys = {(article.article_id, i) for i in range(1, len(article.parts) + 1)}
-        if not keys <= active:
-            report.failed += 1
-            print(f"article={article.article_id} incomplete", file=sys.stderr)
-        elif keys <= before:
-            report.skipped += 1
-        else:
-            report.added += 1
-    return report
-
-
-def index_articles(client: genai.Client, store: str, articles: list[ArticleParts]) -> IndexReport:
-    """Resume a first import without replaying successful or uncertain writes."""
-    report = IndexReport(len(articles), sum(len(a.parts) for a in articles))
-    before = _positions(list_documents(client, store), articles)
-    ready = {key for key, doc in before.items() if doc.state == types.DocumentState.STATE_ACTIVE}
-    if len(ready) == report.planned_parts:
-        return _summarize(report, articles, ready, ready)
-
-    observed = ready.copy()
+    plans: dict[int, SyncPlan],
+    report: IndexReport,
+) -> None:
     with TemporaryDirectory() as directory:
         for number, article in enumerate(articles, 1):
+            parts = plans[article.article_id].target.parts
             for index in range(1, len(article.parts) + 1):
                 try:
-                    _ensure_part(
-                        client,
-                        store,
-                        Path(directory),
-                        article,
-                        index,
-                        before.get((article.article_id, index)),
-                        report,
+                    parts[index] = _ensure_part(
+                        client, store, Path(directory), article, index, parts.get(index), report
                     )
-                    observed.add((article.article_id, index))
                 except Exception as exc:
-                    # Responses and signed upload URLs can contain credentials.
-                    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-                    reason = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
-                    print(
-                        f"article={article.article_id} part={index} error={reason}", file=sys.stderr
-                    )
-                    if code in (401, 403, 429):
+                    if _stop_writes(exc, f"article={article.article_id} part={index}"):
                         report.inventory_verified = False
-                        return _summarize(report, articles, ready, observed)
+                        return
                     break
             if number % 5 == 0 or number == len(articles):
                 print(
-                    f"processed={number}/{len(articles)} files_uploaded={report.files_uploaded} "
-                    f"files_indexed={len(observed - ready)}",
+                    f"processed={number}/{len(articles)} files_uploaded={report.files_uploaded}",
                     file=sys.stderr,
                     flush=True,
                 )
 
-    # A successful upload response alone does not establish complete indexing.
-    try:
-        after = _positions(list_documents(client, store), articles)
-    except Exception as exc:
-        # Preserve per-document confirmations, but never report success on a partial listing.
-        report.inventory_verified = False
-        print(f"Final inventory check failed ({type(exc).__name__}).", file=sys.stderr)
-        return _summarize(report, articles, ready, observed)
-    active = {key for key, doc in after.items() if doc.state == types.DocumentState.STATE_ACTIVE}
-    return _summarize(report, articles, ready, active)
+
+def _cleanup(
+    client: genai.Client, store: str, plans: dict[int, SyncPlan], report: IndexReport
+) -> None:
+    for article_id, plan in plans.items():
+        for part in plan.removable:
+            try:
+                delete_document(client, store, part)
+            except Exception as exc:
+                # A lost response may mean the delete succeeded. Reconcile before retrying.
+                if _stop_writes(exc, f"article={article_id} cleanup"):
+                    report.inventory_verified = False
+                    return
+                break
+
+
+def index_articles(client: genai.Client, store: str, articles: list[ArticleParts]) -> IndexReport:
+    """Read the whole store before writing, before cleanup and after any deletions."""
+    report = IndexReport(len(articles), sum(len(a.parts) for a in articles))
+    plans = plan_sync(articles, read_inventory(client, store))
+    before = {key: plan.target.active for key, plan in plans.items()}
+    replacing = {key for key, plan in plans.items() if plan.replacing}
+
+    def refresh() -> dict[int, SyncPlan]:
+        if report.inventory_verified:
+            try:
+                return plan_sync(articles, read_inventory(client, store))
+            except Exception as exc:
+                print(f"Inventory check failed ({type(exc).__name__}).", file=sys.stderr)
+                report.inventory_verified = False
+        # Preserve individual confirmations for reporting, never for authorizing cleanup.
+        return plans
+
+    if any(not plan.target.complete for plan in plans.values()):
+        _upload_missing(client, store, articles, plans, report)
+        plans = refresh()
+    if report.inventory_verified and any(plan.removable for plan in plans.values()):
+        _cleanup(client, store, plans, report)
+        plans = refresh()
+
+    for article_id, plan in plans.items():
+        active = plan.target.active
+        report.active_parts += len(active)
+        report.files_indexed += len(active - before[article_id])
+        if not plan.target.complete or plan.obsolete:
+            print(f"article={article_id} incomplete", file=sys.stderr)
+            report.failed += 1
+        elif active == before[article_id]:
+            report.skipped += 1
+        elif article_id in replacing:
+            report.updated += 1
+        else:
+            report.added += 1
+    report.chunks_indexed = report.files_indexed
+    return report

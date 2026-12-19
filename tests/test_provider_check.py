@@ -442,6 +442,7 @@ def test_failed_part_blocks_queries_until_its_replacement_is_active(client, coll
     docs[-1] = managed_document(weather, 1, state="STATE_FAILED")
     assert main(["--studio-query", "Which weather apps are supported?"]) == 1
     client.interactions.create.assert_not_called()
+    docs[-1].name += "-failed"
     docs.append(managed_document(weather, 1))
     client.interactions.create.return_value = full_reply("Weather", (PASSAGE, weather.metadata(1)))
     assert main(["--studio-query", "Which weather apps are supported?"]) == 0

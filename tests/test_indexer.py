@@ -2,13 +2,12 @@
 
 import json
 from hashlib import sha256
-from unittest.mock import MagicMock
 
 import pytest
 from google.genai import errors, types
 
 from main import main
-from src import chunker, vector_store
+from src import chunker
 from src.chunker import ArticleParts
 from src.indexer import index_articles
 from src.vector_store import FULL_STORE_NAME, SAMPLE_STORE_NAME, StoreError, collection_store
@@ -33,42 +32,6 @@ def document(item, index, *, state="STATE_ACTIVE", **changes):
         state=state,
         custom_metadata=[types.CustomMetadata(key=k, string_value=v) for k, v in fields.items()],
     )
-
-
-@pytest.fixture
-def fake(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("API_KEY", "test-private")
-    monkeypatch.delenv("VECTOR_STORE_ID", raising=False)
-    monkeypatch.setattr(vector_store, "sleep", lambda delay: None)
-    client = MagicMock()
-    client.__enter__.return_value = client
-    monkeypatch.setattr(vector_store.genai, "Client", lambda **kwargs: client)
-    stores = client.file_search_stores
-    stores.list.return_value = []
-    stores.get.return_value = stores.create.return_value = types.FileSearchStore(
-        name=STORE, display_name=FULL_STORE_NAME
-    )
-    documents = {}
-    stores.documents.list.side_effect = lambda parent: iter(list(documents.values()))
-    stores.documents.get.side_effect = lambda name: documents[name]
-
-    def upload(*, file_search_store_name, file, config):
-        assert file_search_store_name == STORE
-        assert config.mime_type == "text/markdown"
-        assert config.http_options.retry_options.attempts == 1
-        fields = {item.key: item.string_value for item in config.custom_metadata}
-        assert sha256(file.read_bytes()).hexdigest() == fields["part_hash"]
-        name = f"{STORE}/documents/{fields['article_id']}-{fields['chunk_index']}"
-        documents[name] = types.Document(
-            name=name, state="STATE_ACTIVE", custom_metadata=config.custom_metadata
-        )
-        return types.UploadToFileSearchStoreOperation(
-            done=True, response=types.UploadToFileSearchStoreResponse(document_name=name)
-        )
-
-    stores.upload_to_file_search_store.side_effect = upload
-    return client, stores, documents
 
 
 def test_find_or_create_dedicated_store_and_honor_configured_id(fake):
@@ -139,16 +102,21 @@ def test_non_contiguous_positions_and_pending_parts_do_not_trigger_duplicate_upl
     assert stores.upload_to_file_search_store.call_args.kwargs["file"].name.endswith("-002.md")
 
 
-@pytest.mark.parametrize("error", ["foreign", "duplicate", "wrong hash", "mismatched source"])
+@pytest.mark.parametrize(
+    "error", ["foreign", "duplicate", "wrong hash", "mismatched source", "count", "unknown state"]
+)
 def test_inventory_error_blocks_the_entire_batch_before_writes(fake, error):
     client, stores, _ = fake
     item = article(40, 3)
     bad = {
         "foreign": document(item, 2, managed_by="other"),
         "duplicate": document(item, 1),
-        "wrong hash": document(item, 2, content_hash="f" * 64),
+        "wrong hash": document(item, 2, part_hash="f" * 64),
         "mismatched source": document(item, 2, source_url="https://example.org/"),
+        "count": document(item, 2, chunk_count="4"),
+        "unknown state": document(item, 2, state="STATE_UNSPECIFIED"),
     }[error]
+    bad.name += "-other"
     stores.documents.list.side_effect = lambda parent: iter([document(item, 1), bad])
     with pytest.raises(StoreError):
         index_articles(client, STORE, [article(1), item])
