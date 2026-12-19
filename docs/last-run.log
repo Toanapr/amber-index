@@ -1,0 +1,63 @@
+{
+  "platform": "Railway",
+  "environment": "production",
+  "source_commit": "05ae9a0df5cbbe0371e82fb611e2bd3fabc95f0f",
+  "captured_at_utc": "2026-12-19T18:21:47+00:00",
+  "service": {
+    "cronSchedule": "0 2 * * *",
+    "dockerfilePath": "Dockerfile",
+    "nextCronRunAt": "2026-12-20T02:00:00.000Z",
+    "numReplicas": 1,
+    "restartPolicyType": "NEVER",
+    "serviceName": "daily-import",
+    "startCommand": null
+  },
+  "runs": [
+    {
+      "trigger": "manual",
+      "status": "EXITED",
+      "createdAt": "2026-12-19T18:20:26.552Z",
+      "completedAt": "2026-12-19T18:20:37.174Z",
+      "durationSeconds": 10,
+      "summary": {
+        "run_id": "7959ac7f-5a5e-486f-aea3-6c67ac703e75",
+        "time_utc": "2026-12-19T18:20:28+00:00",
+        "fetched": 40,
+        "planned_parts": 112,
+        "added": 0,
+        "updated": 0,
+        "skipped": 40,
+        "failed": 0,
+        "files_uploaded": 0,
+        "files_indexed": 0,
+        "chunks_indexed": 0,
+        "active_parts": 112,
+        "inventory_verified": true,
+        "duration_s": 6.28
+      }
+    },
+    {
+      "trigger": "manual",
+      "status": "EXITED",
+      "createdAt": "2026-12-19T18:21:09.388Z",
+      "completedAt": "2026-12-19T18:21:18.144Z",
+      "durationSeconds": 8,
+      "summary": {
+        "run_id": "3764fc08-20b0-4873-ba59-11165fba7aa4",
+        "time_utc": "2026-12-19T18:21:11+00:00",
+        "fetched": 40,
+        "planned_parts": 112,
+        "added": 0,
+        "updated": 0,
+        "skipped": 40,
+        "failed": 0,
+        "files_uploaded": 0,
+        "files_indexed": 0,
+        "chunks_indexed": 0,
+        "active_parts": 112,
+        "inventory_verified": true,
+        "duration_s": 5.09
+      }
+    }
+  ]
+}
