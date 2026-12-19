@@ -27,6 +27,18 @@ def gemini_client(api_key: str) -> genai.Client:
     )
 
 
+def is_invalid_api_key(exc: Exception) -> bool:
+    """Distinguish a rejected Gemini key from a per-document validation error."""
+    payload = getattr(exc, "details", None)
+    if not isinstance(payload, dict):
+        return False
+    error = payload.get("error", payload)
+    details = error.get("details") if isinstance(error, dict) else None
+    return isinstance(details, list) and any(
+        isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID" for item in details
+    )
+
+
 def find_store(client: genai.Client, display_name: str, *, create: bool) -> str:
     stores = [s for s in client.file_search_stores.list() if s.display_name == display_name]
     if len(stores) > 1:

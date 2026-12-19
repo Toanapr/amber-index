@@ -366,6 +366,30 @@ def test_lost_delete_response_is_resolved_by_listing_without_replaying(run, sour
     delete.assert_not_called()
 
 
+def test_revoked_key_stops_cleanup_and_retry_reuses_both_replacements(run, source, fake):
+    _, stores, docs = fake
+    run()
+    old = set(versions(docs, 1)) | set(versions(docs, 2))
+    for article_id in (1, 2):
+        source[article_id]["body"] = "<p>New playback settings.</p>"
+    delete = stores.documents.delete
+    normal = delete.side_effect
+    delete.side_effect = errors.ClientError(
+        400, {"error": {"message": "test-private", "details": [{"reason": "API_KEY_INVALID"}]}}
+    )
+    interrupted = run(1)
+    assert not interrupted["inventory_verified"] and interrupted["failed"] == 2
+    assert uploads(stores) == [(1, 1), (2, 1)]
+    delete.assert_called_once()
+    assert old <= set(docs)
+
+    delete.side_effect = normal
+    retry = run()
+    assert retry["skipped"] == MIN_ARTICLES and not uploads(stores)
+    assert delete.call_count == 2 and {c.kwargs["name"] for c in delete.call_args_list} == old
+    assert set(docs).isdisjoint(old) and len(docs) == MIN_ARTICLES
+
+
 @pytest.mark.parametrize("stage", ["conversion", "store", "sync"])
 def test_fatal_errors_emit_one_safe_summary_and_never_write(run, source, fake, stage):
     _, stores, _ = fake

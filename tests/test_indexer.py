@@ -196,27 +196,55 @@ def test_failed_indexing_does_not_count_as_an_active_file(fake):
     assert index_articles(client, STORE, [item]).added == 1
 
 
-def test_rate_limit_stops_further_uploads_and_preserves_progress(fake, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [(400, "API_KEY_INVALID"), (401, "UNAUTHENTICATED"), (403, "PERMISSION_DENIED"), (429, None)],
+)
+def test_access_or_quota_error_stops_writes_and_preserves_progress(
+    fake, monkeypatch, capsys, status, reason
+):
     _, stores, _ = fake
     records = [article(80, 1), article(81, 1), article(82, 1)]
     monkeypatch.setattr(chunker, "prepare_index", lambda directory: records)
     upload = stores.upload_to_file_search_store
     original = upload.side_effect
 
-    def limited(**kwargs):
+    def reject_second(**kwargs):
         if upload.call_count == 2:
-            raise errors.ClientError(429, {"error": {"message": "test-private"}})
+            error = {"message": "test-private", "details": [{"reason": reason}] if reason else []}
+            raise errors.ClientError(status, {"error": error})
         return original(**kwargs)
 
-    upload.side_effect = limited
+    upload.side_effect = reject_second
     assert main(["--index"]) == 1
     output = capsys.readouterr()
     summary = json.loads(output.out)
     assert "test-private" not in output.err + output.out
+    assert f"article=81 part=1 error=HTTP {status}" in output.err
+    assert not summary["inventory_verified"]
     assert summary["failed"] == 2 and summary["added"] == 1
-    assert summary["files_indexed"] == 1
-    assert "HTTP 429" in output.err
+    assert summary["files_uploaded"] == summary["files_indexed"] == 1
+    assert [c.kwargs["file"].name.split("-")[0] for c in upload.call_args_list] == ["80", "81"]
+    stores.documents.delete.assert_not_called()
+
+
+def test_invalid_article_does_not_block_independent_uploads(fake, capsys):
+    client, stores, _ = fake
+    upload = stores.upload_to_file_search_store
+    original = upload.side_effect
+
+    def reject_first(**kwargs):
+        if upload.call_count == 1:
+            error = {"message": "test-private", "details": [{"reason": "INVALID_METADATA"}]}
+            raise errors.ClientError(400, {"error": error})
+        return original(**kwargs)
+
+    upload.side_effect = reject_first
+    report = index_articles(client, STORE, [article(80, 1), article(81, 1)])
+    assert report.inventory_verified and report.failed == report.added == 1
+    assert report.files_uploaded == report.files_indexed == 1
     assert upload.call_count == 2
+    assert "test-private" not in capsys.readouterr().err
 
 
 def test_incomplete_first_listing_prevents_writes_even_after_reading_a_page(fake):

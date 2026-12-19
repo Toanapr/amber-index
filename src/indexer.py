@@ -12,6 +12,7 @@ from src.sync import StoredPart, StoreError, SyncPlan, plan_sync
 from src.vector_store import (
     delete_document,
     finish_upload,
+    is_invalid_api_key,
     read_inventory,
     resume_upload,
     start_upload,
@@ -65,8 +66,11 @@ def _stop_writes(exc: Exception, context: str) -> bool:
     # Never echo a provider response or signed upload URL.
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     reason = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
+    invalid_key = code == 400 and is_invalid_api_key(exc)
+    if invalid_key:
+        reason += " API_KEY_INVALID"
     print(f"{context} error={reason}", file=sys.stderr)
-    return code in (401, 403, 429)
+    return invalid_key or code in (401, 403, 429)
 
 
 def _upload_missing(
