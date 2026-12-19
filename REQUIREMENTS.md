@@ -9,8 +9,9 @@ unchanged articles again.
 holds 40 articles in 112 active parts. [Fresh Docker imports](docs/runs/phase-05.json)
 uploaded zero files. [Offline fixtures](docs/phases/05-delta-sync.md#simulated-changes-and-recovery)
 verified edited articles and interrupted replacements. [AI Studio](docs/assistant-demo.png)
-answered the demo question using a manual function response. The scheduled
-[cloud job](docs/phases/06-deployment.md) is pending.
+answered the demo question using a manual function response. The
+[Railway job](docs/phases/06-deployment.md) has a daily schedule.
+Two [manual cloud executions](docs/last-run.log) completed with zero failures.
 
 ## Scope
 
@@ -109,10 +110,10 @@ limits and the exact schedule are [design decisions](ARCHITECTURE.md).
 
 - [x] Use a neutral GitHub repository name without `optisigns`, clear commits
       and an [environment template](.env.sample) with empty credentials.
-- [ ] From a clean clone, build with `docker build -t main.py .` and run
+- [x] From a clean clone, build with `docker build -t main.py .` and run
       `docker run --rm -e API_KEY main.py` with the key set in the host
       environment. Verify real ingestion and a second run with zero uploads.
-- [ ] Keep the README to one page. Include setup, local execution,
+- [x] Keep the README to one page. Include setup, local execution,
       chunking and counting rules, the demo image and a working link to
       cloud logs or the latest sanitized run artifact.
 - [ ] Check all evidence from a reviewer's account or a signed-out session.

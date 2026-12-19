@@ -39,10 +39,13 @@ Its private `store_id` can be used to pin `VECTOR_STORE_ID`.
 
 ## Verify the results
 
+[Railway](docs/phases/06-deployment.md) runs the importer daily at 02:00 UTC
+(09:00 in Vietnam). The [cloud log](docs/last-run.log) shows the schedule
+and two manual runs. Both verified 112 active parts and skipped all 40 articles.
+
 [Sync](docs/phases/05-delta-sync.md) compares each Zendesk ID and Markdown SHA-256
 with remote metadata. It keeps the previous version until all new parts are active.
-The [first import](docs/runs/phase-04.json) indexed 112 parts. [Fresh Docker runs](docs/runs/phase-05.json)
-skipped all 40 unchanged articles with zero uploads.
+Compare the [first import](docs/runs/phase-04.json) with the [Docker repeats](docs/runs/phase-05.json).
 
 The [chunker](docs/phases/04-vector-store.md) groups sections into files of up
 to 800 tokens (`cl100k_base`), including title, headings and `Article URL:`.

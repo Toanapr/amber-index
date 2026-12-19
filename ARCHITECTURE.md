@@ -30,8 +30,8 @@ The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
 [conversion](tests/test_markdown.py), [chunking](tests/test_chunker.py),
 [indexing](tests/test_indexer.py), [sync](tests/test_sync.py) and
 [provider](tests/test_provider_check.py) tests run offline. The Docker build
-also caches the tokenizer. The [daily schedule](docs/phases/06-deployment.md)
-is planned for Railway.
+also caches the tokenizer. Railway runs the same Dockerfile on a
+[daily schedule](docs/phases/06-deployment.md).
 
 ## Target system
 
@@ -66,7 +66,7 @@ resume with the missing parts.
 
 ```mermaid
 flowchart TD
-    cron["CLI or planned Railway cron"] --> runner["Docker · main.py"]
+    cron["CLI or Railway cron at 02:00 UTC"] --> runner["Docker · main.py"]
     runner --> source["Zendesk API"]
     source --> clean["Parse and clean HTML"]
     clean --> markdown["Convert to Markdown"]
@@ -224,10 +224,18 @@ Keep the API key in local or cloud secrets. Exclude it from logs, images and
 Git. `ARTICLE_DIR` defaults to `data/articles`. Mount `/app/data` to retain
 Markdown after a Docker run.
 
-The planned [Railway cron job](https://docs.railway.com/cron-jobs) uses
-`0 2 * * *` (02:00 UTC, 09:00 in Vietnam). Run once, emit one summary on
-stdout and exit. Use 0 for success, 1 for I/O or incomplete imports and 2
-for invalid arguments or a missing required key.
+The [Railway cron job](https://docs.railway.com/cron-jobs) runs in the
+`daily-import` service in `production`. Its [service configuration](deploy/railway.graphql)
+sets `0 2 * * *` (02:00 UTC, 09:00 in Vietnam) with restarts disabled.
+One replica runs the Docker entry point with no public endpoint or volume.
+Separate deployments use the same Gemini store. A CLI upload deploys a
+specific revision, so [deploy again](docs/phases/06-deployment.md#deploy-the-importer)
+after changing the runtime code.
+
+The importer emits one JSON summary on stdout and exits with 0 for success,
+1 for I/O errors or incomplete imports, and 2 for invalid arguments or a
+missing key. The [sanitized Railway log](docs/last-run.log) pairs the
+effective service settings with two manual executions.
 
 For example, if one of 40 articles changed and its replacement has three
 parts, the summary would look like this (expanded for readability).
