@@ -6,6 +6,15 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+SECTION_IDS = (
+    26324076807315,  # YouTube & Other Video Platforms
+    26324064516755,  # Google Apps
+    26324023523603,  # Microsoft Apps
+    26323968117139,  # Weather
+)
+YOUTUBE_ARTICLE_ID = 360051014713
+MIN_ARTICLES = 30
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:

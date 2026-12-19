@@ -10,6 +10,7 @@ from time import monotonic
 from google import genai
 from google.genai import interactions
 
+from src.config import YOUTUBE_ARTICLE_ID
 from src.vector_store import StoreError, find_store, upload_markdown, wait_for_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,8 @@ STORE_NAME = "amber-index-phase-01"
 MODEL = "gemini-3.5-flash-lite"
 QUESTION = "How do I add a YouTube video?"
 ARTICLE_URL = (
-    "https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns"
+    f"https://support.optisigns.com/hc/en-us/articles/{YOUTUBE_ARTICLE_ID}"
+    "-How-to-Use-YouTube-with-OptiSigns"
 )
 
 
@@ -30,7 +32,7 @@ def prepare_sample(client: genai.Client, store: str, *, allow_upload: bool) -> b
         raise StoreError("The sample must include the public YouTube guide URL.")
     metadata = {
         "managed_by": "amber-index",
-        "article_id": "360051014713",
+        "article_id": str(YOUTUBE_ARTICLE_ID),
         "content_hash": sha256(content).hexdigest(),
         "source_url": ARTICLE_URL,
         "chunk_index": "1",
