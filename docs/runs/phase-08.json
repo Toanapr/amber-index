@@ -1,0 +1,81 @@
+{
+  "environment": "Local Docker with live Zendesk and Gemini File Search",
+  "checkout": "25c94e52e26481b6e9e1955337685007fa309966",
+  "build_changes": [
+    ".dockerignore",
+    "Dockerfile"
+  ],
+  "description": "Three fresh containers read the same existing collection. Only the last run retained Markdown on a local mount.",
+  "runs": [
+    {
+      "configuration": "API_KEY only",
+      "exit_code": 0,
+      "run_id": "115cc952-a8b7-4a27-ad2c-8d5ea16f6ca9",
+      "time_utc": "2026-12-19T19:05:26+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 0,
+      "updated": 0,
+      "skipped": 40,
+      "failed": 0,
+      "files_uploaded": 0,
+      "files_indexed": 0,
+      "chunks_indexed": 0,
+      "active_parts": 112,
+      "inventory_verified": true,
+      "duration_s": 6.62
+    },
+    {
+      "configuration": "API_KEY only",
+      "exit_code": 0,
+      "run_id": "0ca1aafc-d88f-4031-a354-497163aba8c3",
+      "time_utc": "2026-12-19T19:05:33+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 0,
+      "updated": 0,
+      "skipped": 40,
+      "failed": 0,
+      "files_uploaded": 0,
+      "files_indexed": 0,
+      "chunks_indexed": 0,
+      "active_parts": 112,
+      "inventory_verified": true,
+      "duration_s": 5.39
+    },
+    {
+      "configuration": "Pinned store with an empty output mount",
+      "exit_code": 0,
+      "run_id": "404ba098-93ad-4f45-b4ee-8e43427a5247",
+      "time_utc": "2026-12-19T19:05:39+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 0,
+      "updated": 0,
+      "skipped": 40,
+      "failed": 0,
+      "files_uploaded": 0,
+      "files_indexed": 0,
+      "chunks_indexed": 0,
+      "active_parts": 112,
+      "inventory_verified": true,
+      "duration_s": 5.15
+    }
+  ],
+  "saved_articles": {
+    "distinct_article_ids": 40,
+    "markdown_files": 40,
+    "matching_source_urls": 40,
+    "matching_markdown_hashes": 40,
+    "working_internal_links": 142,
+    "fenced_code_blocks": 3,
+    "headings": 377
+  },
+  "offline_validation": {
+    "dry_run": true,
+    "articles": 40,
+    "planned_parts": 112,
+    "estimated_tokens": 67114,
+    "max_part_tokens": 800
+  }
+}

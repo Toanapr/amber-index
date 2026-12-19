@@ -1,54 +1,89 @@
 # Phase 08 · Review the submission
 
-[← Automated tests](07-tests.md) · [All phases](../../PHASES.md)
+[← Local chatbot](07.5-chatbot.md) · [All phases](../../PHASES.md) · [README](../../README.md)
 
-**Planned time** · 06:30–07:30 · 60 minutes
+**Reviewed on December 19, 2026 (UTC).** The review started from a signed-out
+[public checkout](https://github.com/Toanapr/amber-index/tree/25c94e52e26481b6e9e1955337685007fa309966).
+The [local run record](../runs/phase-08.json) identifies that revision and
+the two packaging changes used for the final Docker checks.
 
-A reviewer should be able to follow the one-page README, run the project
-from a clean clone and inspect the cited answer and daily job output.
+## Evidence by requirement
 
-## Capture the assistant demo
+| Area | What to inspect | Result |
+| --- | --- | --- |
+| Collection and conversion | [Markdown samples and fixtures](03-markdown.md#completion-check) · [File checks](../runs/phase-08.json) | 40 distinct Zendesk IDs produced 40 files. Source URLs and hashes matched. All 142 emitted internal links had targets. |
+| API upload | [First import and recovery](../runs/phase-04.json) · [Python uploader](../../src/vector_store.py) | The first pass indexed 109 parts. A retry added the missing three. All 112 were active at review. |
+| Hosted assistant | [AI Studio screenshot](../assistant-demo.png) · [Reproduction steps](04-vector-store.md#reproduce-the-ai-studio-check) | The answer gives five steps and links to the [single-video guide](https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns). |
+| Daily job | [Railway configuration](../../deploy/railway.graphql) · [Cloud log](../last-run.log) | Railway confirmed `0 2 * * *`. Both recorded manual executions skipped 40 articles and uploaded zero files. |
+| Change detection | [Live repeats](../runs/phase-08.json) · [Simulated edits and recovery](05-delta-sync.md#simulated-changes-and-recovery) | Each fresh container found the same 112 active parts. Offline fixtures exercised new articles, edits and interrupted uploads. |
+| Tests | [GitHub Actions](https://github.com/Toanapr/amber-index/actions/runs/50527148462) · [Test coverage](07-tests.md) | 227 Python tests, both Ruff checks, the frontend build and seven Chromium tests passed on the reviewed revision. |
 
-- [x] Connect the full store from Phase 04, confirm the
-      [system prompt](../../REQUIREMENTS.md#system-prompt) and start a
-      fresh conversation in [AI Studio](04-vector-store.md#reproduce-the-ai-studio-check).
-      Use the full-store query from Phase 04 and disclose the manual function
-      response when reproducing the demo.
-- [x] Ask **“How do I add a YouTube video?”** Compare the response with the
-      [original guide](https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns).
-      Check for Files/Assets → Apps → YouTube, pasting the URL and selecting Save.
-- [x] Save [`docs/assistant-demo.png`](../assistant-demo.png) with the question, up to five answer
-      bullets and one to three working `Article URL:` lines. Include the
-      single-video guide. Keep secrets and personal account details out of view.
+## Reproduce the checks
 
-## Finish the one-page README
+Run these commands from the repository root with Python 3.12, uv and Docker.
+Installation and the Docker build require network access. These checks
+use no credentials.
 
-- [ ] Describe the goal, [configuration template](../../.env.sample) and
-      commands for running locally with Python or Docker.
-- [ ] Identify the provider and API. Explain chunk boundaries, how indexing
-      counts are measured and how the job identifies changes.
-- [ ] Include the daily schedule, a link to real logs or the most recent
-      sanitized run artifact, the demo screenshot and any remaining limitations.
-- [ ] If [Phase 7.5](07.5-chatbot.md) shipped, verify the chatbot link or
-      local run instructions from a reviewer's browser. Keep the AI Studio
-      screenshot alongside the optional demo.
+```sh
+uv sync --frozen
+uv run python main.py --check
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check .
+docker build -t main.py .
+docker run --rm --network none main.py --check
+```
 
-## Reproduce from a clean clone
+For a live import, set `API_KEY` privately in your shell. With this key
+alone the importer finds or creates the unique `amber-index-articles`
+store. Use a dedicated store with a single writer. To select an existing
+store by ID, use the [environment template](../../.env.sample) and
+[README command](../../README.md#run-one-import).
 
-- [ ] Run `uv sync --frozen`, `uv run pytest -q` and `uv run ruff check .`.
-      Repeat the [Docker checks](06-deployment.md) using only documented settings.
-- [ ] Verify at least 30 distinct Markdown articles with source URLs. Match
-      the file count to the eligible article count. Rerunning against the
-      same input should produce zero uploads.
-- [ ] Check the repository name and commit history. Verify that Git history,
-      the image, logs and screenshots contain no credentials. Exclude private
-      working notes and the original assignment PDF.
-- [ ] Open all evidence with the same access a reviewer would have. Confirm
-      the screenshot is legible and compare the results with the
-      [review criteria](../../PHASES.md#review-criteria).
+```sh
+docker run --rm -e API_KEY main.py
+docker run --rm -e API_KEY main.py
+uv run python main.py --check-index
+```
+
+Each import prints one JSON summary and exits. If the collection is
+unchanged, the second run should report `skipped` equal to `fetched`,
+`inventory_verified: true` and zero failures or uploads. To retain the
+snapshot and Markdown, add `-v "$PWD/data:/app/data"` before the image
+name with a writable `data` directory. The third review run used this
+mount with the pinned store. An offline dry run of the saved files found
+112 parts with a maximum of 800 tokens.
 
 ## Completion check
 
-The [delivery checklist](../../REQUIREMENTS.md#delivery-checklist) is complete.
-Use the final 30 minutes for issues that prevent a reviewer from running
-or verifying the project. At eight hours, document unfinished work and stop.
+- [x] Compare all five [prompt lines](../../prompts/optibot.txt) with the
+      assignment. Check the AI Studio question, Files/Assets → Apps →
+      YouTube, pasting a URL, Save and the cited article.
+- [x] Render the README with the screenshot on one A4 and one US Letter page.
+      Link the setup instructions, chunk counts, cloud evidence and tests.
+- [x] Build the [optional local chat](07.5-chatbot.md#run-locally) from the
+      checkout. Ask “How do I add a YouTube video?” in a fresh Chromium
+      session and open the cited guide. The read-only CLI check also
+      verified that a bread question received no recipe or citations.
+- [x] Verify the [non-root image](../../tests/check_image.py) with ordinary
+      and owner-only file permissions. The image starts offline and excludes
+      the local settings, frontend, chat dependencies and Python caches
+      from the checkout.
+- [x] Review the repository name and public history. Check the Docker
+      layers, screenshots and logs for credentials. The original assignment,
+      private settings and generated articles are absent from the checkout.
+- [x] Retrieve the published evidence without signing in. All 25 checked
+      documents, configuration files, screenshots and logs matched the
+      public checkout byte for byte.
+
+## Limits of the evidence
+
+- The tested AI Studio Playground needed a manual function response.
+  Python retrieved the cited passages from the API-populated store.
+  The [local chatbot](../chat-demo.png) handles retrieval automatically.
+- The [cloud log](../last-run.log) records the deployed importer revision
+  and two manual runs. The next scheduled run at review time was
+  December 20 at 02:00 UTC. A GitHub push does not update this CLI deployment.
+- The source of one [broken heading link](03-markdown.md#completion-check)
+  had no destination. The conversion kept its label as text. Missing articles
+  are never removed solely because they disappear from a scan.
