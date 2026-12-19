@@ -6,9 +6,10 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** [Phase 03](docs/phases/03-markdown.md) converted all
-40 articles to Markdown. Local and offline Docker runs produced identical
-files. Gemini still uses the [Phase 01 sample](docs/phases/01-ai-check.md).
+**Current progress.** [Phase 04](docs/phases/04-vector-store.md) indexed
+40 articles in 112 parts. A [fresh Docker repeat](docs/runs/phase-04.json)
+uploaded zero files. AI Studio cited the correct YouTube article after a
+manual function response.
 
 ## Eight phases
 
@@ -21,17 +22,17 @@ fixes**. Time windows are estimates measured from the start of the build.
 | [01 · Verify the AI provider](docs/phases/01-ai-check.md) | 30 min | Verified with a manual UI step | The hosted assistant cites a single article uploaded by Python. |
 | [02 · Collect Zendesk articles](docs/phases/02-zendesk.md) | 45 min | Verified with 40 articles | The collection contains at least 30 distinct articles, including the YouTube guide. |
 | [03 · Convert HTML to Markdown](docs/phases/03-markdown.md) | 45 min | Verified with 40 files | Each article has its own file. Three sample checks confirm links, headings and code survive conversion. |
-| [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Planned | The full collection is searchable and the indexing counts are recorded. |
+| [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Verified with 40 articles | All 112 parts are active. AI Studio cited the single-video guide. |
 | [05 · Sync only changes](docs/phases/05-delta-sync.md) | 75 min | Planned | A repeat run uploads nothing. An edit triggers uploads for only the affected article. |
 | [06 · Deploy the daily job](docs/phases/06-deployment.md) | 60 min | Docker ready | A cloud run finishes, emits a summary and has a daily schedule. |
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Planned | Offline tests cover conversion, retries, interrupted updates and recovery. |
-| [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Planned | A reviewer can reproduce the run and open the screenshot and logs. |
+| [08 · Review the submission](docs/phases/08-submission.md) | 60 min | [Demo captured](docs/assistant-demo.png) | A reviewer can reproduce the run and open the screenshot and logs. |
 
 ## Next steps and time limits
 
-- **Next up is [Phase 04](docs/phases/04-vector-store.md).** Split the
-  Markdown into source-labelled parts and index them in a separate store.
-  Repeat the hosted UI check using passages from the full collection.
+- **Next up is [Phase 05](docs/phases/05-delta-sync.md).** Connect collection,
+  conversion and indexing in one command. Verify replacement of edited
+  articles, including recovery after an interrupted update.
 - **Reserve 07:30–08:00 for fixes.** Prioritize failures that block a clean run
   or leave a result unverifiable. Add CI only if time permits. At the eight-hour
   mark, record any gaps and stop.

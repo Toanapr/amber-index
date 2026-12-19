@@ -1,64 +1,61 @@
 # Amber Index
 
-Amber Index turns public Zendesk articles into Markdown with source URLs.
-Gemini File Search currently uses a single sample. Full indexing is next.
+Import public Zendesk articles into Gemini File Search. Each article keeps
+its own Markdown file and a public URL for citations.
 
-## Implementation plan
+[Eight phases and progress](PHASES.md) · [Requirements](REQUIREMENTS.md) · [Architecture](ARCHITECTURE.md)
 
-**[Eight phases and progress](PHASES.md)** · [Requirements](REQUIREMENTS.md) · [Architecture](ARCHITECTURE.md)
+## Prepare the articles
 
-| Stage | Phases |
-| --- | --- |
-| Prepare the source | [01 Provider check](docs/phases/01-ai-check.md) · [02 Zendesk](docs/phases/02-zendesk.md) · [03 Markdown](docs/phases/03-markdown.md) |
-| Build and run the index | [04 Indexing](docs/phases/04-vector-store.md) · [05 Incremental sync](docs/phases/05-delta-sync.md) · [06 Deployment](docs/phases/06-deployment.md) |
-| Verify delivery | [07 Automated tests](docs/phases/07-tests.md) · [08 Final review](docs/phases/08-submission.md) |
-
-## Quick start
-
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). From the repository
-root, run the following commands without an API key.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/). No key is needed here.
 
 ```sh
 uv sync --locked
 uv run python main.py --check
 uv run python main.py --collect
 uv run python main.py --convert
+uv run python main.py --index --dry-run
 ```
 
-The [collector](docs/phases/02-zendesk.md) saves `data/articles/zendesk.json`.
-The [offline converter](docs/phases/03-markdown.md) writes one UTF-8
-`<id>-<slug>.md` per article next to it. Set `ARTICLE_DIR` to change the directory.
+[Collection](docs/phases/02-zendesk.md) and [conversion](docs/phases/03-markdown.md)
+write `zendesk.json` and one `<id>-<slug>.md` per article in `data/articles`.
+Override the path with `ARTICLE_DIR`. The first local dry run downloads
+the tokenizer if it is missing. Docker includes it.
 
-## Verify Gemini File Search
+## Index and verify
 
-Copy [`.env.sample`](.env.sample) to `.env` if needed. Set `API_KEY` privately
-to a Gemini API key. Environment variables override the file.
+Copy [`.env.sample`](.env.sample) to `.env` if needed and set a Gemini `API_KEY`
+privately. Environment variables take precedence. Leave `VECTOR_STORE_ID` blank
+to find or create `amber-index-articles`. Pin the returned `store_id` to reuse
+that exact store. The [sample check](docs/phases/01-ai-check.md) is separate.
 
 ```sh
-uv run python main.py --check-provider
+uv run python main.py --index
+uv run python main.py --check-index
 ```
 
-Python uploads or reuses [one sample](examples/youtube.md) in a test store
-and checks Gemini's answer and citation on every run. Follow the
-[AI Studio instructions](docs/phases/01-ai-check.md#reproduce-the-ai-studio-check)
-to pass the retrieved passages to the Playground. The full import is pending.
+The [indexer](docs/phases/04-vector-store.md) groups sections into Markdown
+parts of at most 800 tokens (`cl100k_base`), including title, headings and
+`Article URL:`. Long sections repeat up to 100 tokens of whole blocks.
+Each part is one uploaded file. `files_indexed` and `chunks_indexed` count
+parts newly confirmed active. Gemini's [document listing](https://ai.google.dev/api/file-search/documents)
+does not expose its internal chunk count. The [manual runs](docs/runs/phase-04.json)
+show 112 active parts and zero uploads on an unchanged repeat.
+Replacing edited articles is planned for [Phase 05](docs/phases/05-delta-sync.md).
 
-## Docker
+The [AI Studio screenshot](docs/assistant-demo.png) shows the cited answer.
+[Reproduce it](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check)
+by pasting the JSON from `--studio-query` into the function response field.
+
+## Docker and development
+
+After preparing the articles above, mount them read-only for indexing.
 
 ```sh
 docker build -t amber-index:dev .
 docker run --rm --network none amber-index:dev --check
-mkdir -p data/articles
-articles="$PWD/data/articles:/app/data/articles"
-docker run --rm --user "$(id -u):$(id -g)" -v "$articles" amber-index:dev --collect
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  -v "$articles" amber-index:dev --convert
-docker run --rm --env-file .env amber-index:dev --check-provider
-```
-
-## Development
-
-```sh
+docker run --rm --env-file .env -v "$PWD/data/articles:/app/data/articles:ro" \
+  amber-index:dev --index
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .

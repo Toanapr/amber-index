@@ -1,0 +1,53 @@
+{
+  "description": "Manual Phase 04 runs against the same Gemini File Search store. Resource names omitted.",
+  "runs": [
+    {
+      "run": "import",
+      "environment": "local Python",
+      "run_id": "e6e6a894-943b-4193-b989-3a98a4df535a",
+      "time_utc": "2026-12-19T11:13:38+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 39,
+      "skipped": 0,
+      "failed": 1,
+      "files_uploaded": 109,
+      "files_indexed": 109,
+      "chunks_indexed": 109,
+      "active_parts": 109,
+      "duration_s": 1060.38
+    },
+    {
+      "run": "resume",
+      "environment": "local Python",
+      "run_id": "70f853ba-da47-4f9b-9c1e-45b55d4f8df6",
+      "time_utc": "2026-12-19T11:31:22+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 1,
+      "skipped": 39,
+      "failed": 0,
+      "files_uploaded": 3,
+      "files_indexed": 3,
+      "chunks_indexed": 3,
+      "active_parts": 112,
+      "duration_s": 44.96
+    },
+    {
+      "run": "repeat",
+      "environment": "local Docker",
+      "run_id": "db50ece7-70ff-4b52-a24b-5365b0c7c4a2",
+      "time_utc": "2026-12-19T11:32:13+00:00",
+      "fetched": 40,
+      "planned_parts": 112,
+      "added": 0,
+      "skipped": 40,
+      "failed": 0,
+      "files_uploaded": 0,
+      "files_indexed": 0,
+      "chunks_indexed": 0,
+      "active_parts": 112,
+      "duration_s": 7.44
+    }
+  ]
+}

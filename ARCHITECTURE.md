@@ -15,16 +15,21 @@ runs without a key. Only the explicit Gemini commands contact the AI provider.
 | `uv run python main.py --check` | Checks write access offline without a key. |
 | `uv run python main.py --collect` | Fetches the four public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
 | `uv run python main.py --convert` | Reads the saved snapshot offline and writes one complete Markdown file per article. |
-| `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The full import is pending. |
+| `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The single-command daily job is planned for Phase 05. |
 | `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
-| `uv run python main.py --studio-query "QUESTION"` | Reads the existing sample store and emits JSON with cited passages for AI Studio. It cannot upload documents. |
+| `uv run python main.py --sample-query "QUESTION"` | Returns passages from the existing Phase 01 sample. |
+| `uv run python main.py --index --dry-run` | Validates the saved articles and estimates part and token counts without contacting Gemini. |
+| `uv run python main.py --index` | Creates or reuses the full store, resumes incomplete uploads and reports indexing counts. |
+| `uv run python main.py --check-index` | Checks a cited YouTube answer and an unrelated question using the full store. |
+| `uv run python main.py --studio-query "QUESTION"` | Returns source passages from the full store for AI Studio. Neither query mode uploads files. |
 
 The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
 [system prompt](prompts/optibot.txt) with the Python 3.12 job. The
 [setup](tests/test_setup.py), [collection](tests/test_scraper.py),
-[conversion](tests/test_markdown.py) and [provider](tests/test_provider_check.py)
-tests run offline. The target
-design covers the remaining [requirements](REQUIREMENTS.md).
+[conversion](tests/test_markdown.py), [chunking](tests/test_chunker.py),
+[indexing](tests/test_indexer.py) and [provider](tests/test_provider_check.py)
+tests run offline. The Docker build also caches the tokenizer. The diagrams
+include the planned daily job and [incremental sync](docs/phases/05-delta-sync.md).
 
 ## Target system
 
@@ -42,11 +47,13 @@ flowchart TB
 ```
 
 [Gemini File Search](https://ai.google.dev/gemini-api/docs/file-search) is
-the selected provider. The [Phase 01 check](docs/phases/01-ai-check.md)
-uses `gemini-3.5-flash-lite` with the Interactions API and a separate store
-created with `models/gemini-embedding-2`. Only File Search is enabled in
-the Python request. The tested Playground exposed Function calling and
-required a manual transfer of the retrieved passages as JSON.
+the selected provider. The [sample](docs/phases/01-ai-check.md) and
+[full collection](docs/phases/04-vector-store.md) use separate stores
+created with `models/gemini-embedding-2`. Both use `gemini-3.5-flash-lite`
+through the Interactions API. Only File Search is enabled during retrieval.
+The full demo uses the [function declaration](examples/search_uploaded_docs.json)
+to pass verified excerpts to the model. Python handles that step automatically
+in `--check-index`. The tested Playground required a manual transfer as JSON.
 
 ### Processing flow
 
@@ -86,17 +93,20 @@ remains searchable after the scheduled container exits.
 | `main.py` and `src/config.py` | Load settings, keep `--check` offline, coordinate a single import, print a summary and set the exit code. |
 | [`src/scraper.py`](src/scraper.py) | Read public Zendesk pages with `httpx`. Validate each section and return one article per ID. |
 | [`src/markdown.py`](src/markdown.py) | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
-| `src/chunker.py` | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
-| `src/sync.py` | Compare local versions to remote metadata. Decide what to add, update, resume or skip. |
-| [`src/vector_store.py`](src/vector_store.py) | Look up test stores, upload Markdown and wait for indexing with the Google Gen AI SDK. Later phases add synchronization and cleanup. |
-| [`src/provider_check.py`](src/provider_check.py) | Check the one-article answer and return retrieved passages for AI Studio. |
+| [`src/chunker.py`](src/chunker.py) | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
+| [`src/indexer.py`](src/indexer.py) | Match ordered parts to remote metadata and count complete, skipped and failed articles. |
+| `src/sync.py` (Phase 05) | Replace changed versions and clean up old documents after the new version is ready. |
+| [`src/vector_store.py`](src/vector_store.py) | Select a dedicated store, validate remote documents, upload Markdown and wait for indexing with the Google Gen AI SDK. |
+| [`src/provider_check.py`](src/provider_check.py) | Verify model answers and return retrieved passages for AI Studio from the sample or full store. |
 
 The [exact system prompt](REQUIREMENTS.md#system-prompt) is shared by
 Python and AI Studio. The [Playground function](examples/search_uploaded_docs.json)
 takes the user's question. An operator runs `--studio-query` with that
 question and returns the JSON to the function response field. Python
-extracts source text from file citations. The hosted model writes the answer.
-The daily import runs independently of this manual demo step.
+accepts a passage only if its citation references the selected store and
+matches a verified active part. A passage missing its header gets its source
+line from that part's metadata. The hosted model writes the answer.
+The import runs independently of this [manual demo step](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check).
 
 ## From article to searchable parts
 
@@ -144,11 +154,12 @@ crawl of identical content produces the same hash.
 ### 3. Split for retrieval
 
 Keep the full file locally. Group sections into upload parts of at most
-800 tokens estimated with `tiktoken`, including a repeated title, heading
-context and source URL. A passage from any part of the article can then
-support a citation. Split long sections at paragraph boundaries with up to
-100 tokens of overlap. Preserve complete steps, code fences and table rows
-where possible. Gemini may count tokens differently.
+800 tokens estimated with `tiktoken` (`cl100k_base`), including a repeated
+title, heading context and source URL. Read block ranges with MarkdownIt to
+keep lists, tables and code intact. Long sections carry over up to 100 tokens
+of complete trailing blocks when they fit. Oversized fences repeat their
+delimiters and tables repeat their headers. Refuse a row too large to fit
+by itself. Gemini may count tokens differently.
 
 Upload one Markdown file per part through the Python SDK. Gemini handles
 [internal chunking](https://aistudio.google.com/docs/file-search#chunking-configuration).
@@ -161,12 +172,17 @@ these custom metadata fields at upload time.
 | `article_id`, `content_hash` | Stable source identity and the version shared by all parts. |
 | `chunk_index`, `chunk_count` | One-based position and expected number of parts in this version. |
 | `source_url` | Public article link, also present in the text sent to the model. |
+| `part_hash` | SHA-256 of this part, including repeated context, for comparison on retry. |
 
 ## Synchronization and recovery
 
+The current `--index` command handles first imports, retries and unchanged
+runs. A version conflict stops the batch before it writes any files. Changed
+versions and cleanup below are planned for [Phase 05](docs/phases/05-delta-sync.md).
+
 Use a dedicated store and a single writer. Pin `VECTOR_STORE_ID` on the cloud
 job using the full `fileSearchStores/...` resource name. When only `API_KEY`
-is supplied, look up the full collection by its unique display name. Keep
+is supplied, look up the unique display name `amber-index-articles`. Keep
 the `amber-index-phase-01` sample store separate. Create a store only when
 a successful lookup finds none. Fail on an ambiguous match or inaccessible
 configured ID. Verify document ownership before changing any existing data.

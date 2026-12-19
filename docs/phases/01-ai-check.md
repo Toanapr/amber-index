@@ -62,9 +62,10 @@ to pass retrieved passages from the same store to the hosted model.
    and save. Ask **“How do I add a YouTube video?”**
 3. Run the following command with the exact `query` shown in the
    `search_uploaded_docs` call. The observed call omitted the question mark.
+   Use `--sample-query` here and [`--studio-query` for the full collection](04-vector-store.md#reproduce-the-ai-studio-check).
 
    ```sh
-   uv run python main.py --studio-query "How do I add a YouTube video"
+   uv run python main.py --sample-query "How do I add a YouTube video"
    ```
 
 4. Paste only the returned JSON into **Enter a function response** and

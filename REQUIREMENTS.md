@@ -5,12 +5,11 @@ A reader should get a short answer and a link to the instructions they can
 follow. An operator should be able to run the import twice without sending
 unchanged articles again.
 
-**Current status.** The [Zendesk collection](docs/phases/02-zendesk.md)
-produced [40 Markdown files](docs/phases/03-markdown.md). The
-[Gemini check](docs/phases/01-ai-check.md) uses one sample and a manual
-function response in AI Studio. Full indexing and the cloud job are pending.
-See [Architecture](ARCHITECTURE.md) for the proposed design and
-[README](README.md) for commands that work today.
+**Current status.** [Gemini File Search](docs/phases/04-vector-store.md)
+holds 40 articles in 112 active parts. The [Docker repeat](docs/runs/phase-04.json)
+uploaded zero files. [AI Studio](docs/assistant-demo.png) answered the demo
+question using a manual function response. Edited-article replacement and the scheduled cloud job
+are pending. See [Architecture](ARCHITECTURE.md) and [README](README.md).
 
 ## Scope
 
