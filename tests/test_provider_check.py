@@ -30,8 +30,7 @@ def gemini_reply(*, answer=ANSWER, store=STORE, url=check.ARTICLE_URL):
 
 
 @pytest.fixture
-def client(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+def client(monkeypatch):
     monkeypatch.setenv("API_KEY", "unit-test-secret")
     monkeypatch.setenv("VECTOR_STORE_ID", "fileSearchStores/production")
     monkeypatch.setattr(vector_store, "sleep", lambda seconds: None)

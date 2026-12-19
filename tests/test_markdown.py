@@ -168,8 +168,6 @@ def test_keep_relative_paths_and_drop_active_content():
 def test_offline_cli_keeps_same_title_articles_separate_and_repeatable(
     tmp_path, monkeypatch, capsys, respx_mock
 ):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("API_KEY", raising=False)
     monkeypatch.setenv("ARTICLE_DIR", "output")
     folder = tmp_path / "output"
     folder.mkdir()

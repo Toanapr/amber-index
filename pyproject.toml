@@ -17,7 +17,7 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "--strict-markers"
+addopts = "--strict-markers --disable-socket"
 
 [tool.ruff]
 target-version = "py312"
@@ -29,6 +29,7 @@ select = ["E", "F", "I", "B", "UP"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-socket>=0.8.1",
     "respx>=0.23.1",
     "ruff>=0.17.8",
 ]

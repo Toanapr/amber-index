@@ -93,9 +93,7 @@ def test_invalid_input_fails_before_upload(markdown, limit, overlap):
 
 @pytest.fixture
 def collection(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ARTICLE_DIR", str(tmp_path))
-    monkeypatch.delenv("API_KEY", raising=False)
     monkeypatch.setattr(chunker, "MIN_ARTICLES", 1)
     monkeypatch.setattr(chunker, "SECTION_IDS", SECTION_IDS[:1])
     article = Article(

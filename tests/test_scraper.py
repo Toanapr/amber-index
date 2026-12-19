@@ -42,10 +42,7 @@ def page(rows, following=None):
 
 
 @pytest.fixture(autouse=True)
-def isolated(monkeypatch, tmp_path, respx_mock):
-    monkeypatch.chdir(tmp_path)
-    for name in ("API_KEY", "VECTOR_STORE_ID", "ARTICLE_DIR"):
-        monkeypatch.delenv(name, raising=False)
+def isolated(monkeypatch, respx_mock):
     delays = []
     monkeypatch.setattr(scraper, "sleep", delays.append)
     monkeypatch.setattr(scraper, "SECTION_IDS", (SECTION,))

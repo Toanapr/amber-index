@@ -6,13 +6,6 @@ from main import main
 from src.config import load_settings
 
 
-@pytest.fixture(autouse=True)
-def clean_workspace(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    for name in ("API_KEY", "VECTOR_STORE_ID", "ARTICLE_DIR"):
-        monkeypatch.delenv(name, raising=False)
-
-
 def test_offline_check_is_repeatable_and_leaves_no_files():
     assert main(["--check"]) == 0
     assert main(["--check"]) == 0

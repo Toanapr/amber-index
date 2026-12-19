@@ -1,4 +1,4 @@
-"""An in-memory Gemini store shared by indexing and full import tests."""
+"""Isolate tests from local settings and simulate Gemini document state."""
 
 from hashlib import sha256
 from itertools import count
@@ -13,12 +13,24 @@ from src.vector_store import FULL_STORE_NAME
 STORE = "fileSearchStores/test-index"
 
 
-@pytest.fixture
-def fake(monkeypatch, tmp_path):
+@pytest.fixture(autouse=True)
+def clean_workspace(tmp_path, monkeypatch):
+    # Resolve .env and relative article paths inside this test's directory.
     monkeypatch.chdir(tmp_path)
+    for name in (
+        "API_KEY",
+        "VECTOR_STORE_ID",
+        "ARTICLE_DIR",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENAI_USE_VERTEXAI",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def fake(monkeypatch):
     monkeypatch.setenv("API_KEY", "test-private")
-    monkeypatch.delenv("VECTOR_STORE_ID", raising=False)
-    monkeypatch.delenv("ARTICLE_DIR", raising=False)
     monkeypatch.setattr(vector_store, "sleep", lambda delay: None)
     client = MagicMock()
     client.__enter__.return_value = client
