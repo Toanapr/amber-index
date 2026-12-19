@@ -6,10 +6,10 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** [Phase 01](docs/phases/01-ai-check.md) verified a
-cited answer from one Gemini File Search document. The Playground test
-uses a manual function response. The next step is to collect the full
-article set. Daily uploads and deployment remain unverified.
+**Current progress.** [Phase 02](docs/phases/02-zendesk.md) collected
+40 unique articles across four sections. Two page sizes produced identical
+snapshots. Gemini still uses the [Phase 01 sample](docs/phases/01-ai-check.md).
+Full indexing and deployment are pending.
 
 ## Eight phases
 
@@ -20,7 +20,7 @@ fixes**. Time windows are estimates measured from the start of the build.
 | Phase | Budget | Status | Completion check |
 | --- | ---: | --- | --- |
 | [01 · Verify the AI provider](docs/phases/01-ai-check.md) | 30 min | Verified with a manual UI step | The hosted assistant cites a single article uploaded by Python. |
-| [02 · Collect Zendesk articles](docs/phases/02-zendesk.md) | 45 min | Setup ready | The collection contains at least 30 distinct articles, including the YouTube guide. |
+| [02 · Collect Zendesk articles](docs/phases/02-zendesk.md) | 45 min | Verified with 40 articles | The collection contains at least 30 distinct articles, including the YouTube guide. |
 | [03 · Convert HTML to Markdown](docs/phases/03-markdown.md) | 45 min | Planned | Each article has its own file. Three sample checks confirm links, headings and code survive conversion. |
 | [04 · Populate the vector store](docs/phases/04-vector-store.md) | 75 min | Planned | The full collection is searchable and the indexing counts are recorded. |
 | [05 · Sync only changes](docs/phases/05-delta-sync.md) | 75 min | Planned | A repeat run uploads nothing. An edit triggers uploads for only the affected article. |
@@ -30,8 +30,8 @@ fixes**. Time windows are estimates measured from the start of the build.
 
 ## Next steps and time limits
 
-- **Next up is [Phase 02](docs/phases/02-zendesk.md).** Collection and
-  Markdown conversion can run offline against fixtures once samples are saved.
+- **Next up is [Phase 03](docs/phases/03-markdown.md).** Convert the saved
+  HTML to Markdown and inspect the YouTube, Video Stream and Teams Rooms guides.
 - **In Phase 04**, switch the demo query to the full store. The Phase 01
   store should contain only its sample. Repeat the hosted UI check using
   passages retrieved from the full collection.

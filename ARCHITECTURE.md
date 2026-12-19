@@ -7,21 +7,22 @@ imports because the provider keeps the searchable documents and their state.
 
 ## What runs today
 
-The [entry point](main.py) reads [settings](src/config.py). Only the
-explicit Gemini commands contact the provider.
+The [entry point](main.py) reads [settings](src/config.py). Public collection
+runs without a key. Only the explicit Gemini commands contact the AI provider.
 
 | Command | Current behavior |
 | --- | --- |
 | `uv run python main.py --check` | Checks write access offline without a key. |
+| `uv run python main.py --collect` | Fetches the four public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
 | `uv run python main.py` | Checks local setup and requires a nonblank `API_KEY`. The full import is pending. |
 | `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
 | `uv run python main.py --studio-query "QUESTION"` | Reads the existing sample store and emits JSON with cited passages for AI Studio. It cannot upload documents. |
 
 The [Dockerfile](Dockerfile) packages the [sample](examples/youtube.md) and
 [system prompt](prompts/optibot.txt) with the Python 3.12 job. The
-[setup](tests/test_setup.py) and [provider](tests/test_provider_check.py)
-tests run offline. The following design extends this proof to the full
-[requirements](REQUIREMENTS.md).
+[setup](tests/test_setup.py), [collection](tests/test_scraper.py) and
+[provider](tests/test_provider_check.py) tests run offline. The target
+design covers the remaining [requirements](REQUIREMENTS.md).
 
 ## Target system
 
@@ -81,7 +82,7 @@ remains searchable after the scheduled container exits.
 | Component | Responsibility in the target design |
 | --- | --- |
 | `main.py` and `src/config.py` | Load settings, keep `--check` offline, coordinate a single import, print a summary and set the exit code. |
-| `src/scraper.py` | Read public Zendesk pages with `httpx`. Return unique article IDs, titles, HTML bodies and public URLs. |
+| [`src/scraper.py`](src/scraper.py) | Read public Zendesk pages with `httpx`. Validate each section and return one article per ID. |
 | `src/markdown.py` | Clean article HTML with BeautifulSoup, convert with `markdownify` and save one full Markdown file per article. |
 | `src/chunker.py` | Turn a full article into ordered, source-labelled Markdown parts with a bounded token count. |
 | `src/sync.py` | Compare local versions to remote metadata. Decide what to add, update, resume or skip. |
@@ -109,11 +110,18 @@ GET /api/v2/help_center/en-us/sections/{section_id}/articles.json?page[size]=100
 Start with YouTube and other video platforms (`26324076807315`), Google Apps
 (`26324064516755`), Microsoft Apps (`26324023523603`) and Weather
 (`26323968117139`). Follow [cursor pagination](https://developer.zendesk.com/documentation/api-basics/pagination/paginating-through-lists-using-cursor-pagination/).
-Filter drafts, empty bodies and other locales. Deduplicate by article ID.
-Before the first full upload, verify at least 30 eligible articles and the
-YouTube guide (`360051014713`). Report a shortfall before writing to the store.
+Filter drafts, empty bodies and other locales. Keep the newest `updated_at`
+for each ID. Each section must yield eligible articles. Require at least 30
+unique IDs overall and the YouTube guide (`360051014713`).
 
-Write `<ARTICLE_DIR>/<id>-<slug>.md` in UTF-8. Include the title as H1,
+The [collection command](docs/phases/02-zendesk.md#run-the-collector)
+writes `<ARTICLE_DIR>/zendesk.json` in ID order. Each record preserves
+the original HTML, public URL, title, ID, section ID and update time.
+Only a complete scan can replace the previous snapshot. The planned
+daily import will fetch fresh articles each time.
+
+[Phase 03](docs/phases/03-markdown.md) will write
+`<ARTICLE_DIR>/<id>-<slug>.md` in UTF-8. Include the title as H1,
 then `Article URL: <html_url>` and the cleaned body. The public `html_url`
 is the citation target. Remove navigation and ads. Preserve link targets,
 heading order, lists and code whitespace. Convert single-column notice tables

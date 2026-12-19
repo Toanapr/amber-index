@@ -1,8 +1,7 @@
 # Amber Index
 
-A Python job for turning public help articles into searchable Markdown.
-The one-article check works with Gemini File Search. Full ingestion and
-daily synchronization are planned.
+Amber Index collects public help articles from Zendesk. Gemini File Search
+currently uses a single sample. Markdown conversion and daily sync are planned.
 
 ## Implementation plan
 
@@ -16,13 +15,18 @@ daily synchronization are planned.
 
 ## Quick start
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/). From the repository root,
-run the offline setup check. It tests write access without credentials.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/). Run these commands from
+the repository root. `--check` runs offline. `--collect` reads Zendesk without a key.
 
 ```sh
 uv sync --locked
 uv run python main.py --check
+uv run python main.py --collect
 ```
+
+The [collector](docs/phases/02-zendesk.md) saves the original HTML and public
+URLs in `data/articles/zendesk.json`. Set `ARTICLE_DIR` to change the directory.
+An incomplete scan leaves the previous file intact.
 
 ## Verify Gemini File Search
 
@@ -33,23 +37,19 @@ to a Gemini API key. Environment variables override the file.
 uv run python main.py --check-provider
 ```
 
-Python uploads or reuses [one sample](examples/youtube.md) in a dedicated
-test store, then asks Gemini how to add a YouTube video. The check requires
-a File Search citation and the expected public URL in the answer.
-One active sample counts as one application chunk. A repeat run reports
-zero new uploads and still makes a model request.
-
-Follow the [AI Studio instructions](docs/phases/01-ai-check.md#reproduce-the-ai-studio-check)
-to pass retrieved passages to the Playground through Function calling.
-`VECTOR_STORE_ID` is reserved for the full import. `ARTICLE_DIR` defaults to
-`data/articles`. Running without a flag still checks only local setup and
-the presence of `API_KEY`.
+Python uploads or reuses [one sample](examples/youtube.md) in a test store
+and checks Gemini's answer and citation on every run. Follow the
+[AI Studio instructions](docs/phases/01-ai-check.md#reproduce-the-ai-studio-check)
+to pass the retrieved passages to the Playground. The full import is pending.
 
 ## Docker
 
 ```sh
 docker build -t amber-index:dev .
 docker run --rm --network none amber-index:dev --check
+mkdir -p data/articles
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/data/articles:/app/data/articles" amber-index:dev --collect
 docker run --rm --env-file .env amber-index:dev --check-provider
 ```
 
