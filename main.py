@@ -1,4 +1,4 @@
-"""Check local setup, collect Zendesk articles or verify Gemini File Search."""
+"""Collect and convert Zendesk articles or check the local and Gemini setups."""
 
 import argparse
 import sys
@@ -25,6 +25,27 @@ def run_collection(article_dir: Path, page_size: int) -> int:
         f"fetched={len(collection.articles)} pages={collection.pages} "
         f"filtered={collection.filtered} duplicates={collection.duplicates} snapshot={path}"
     )
+    return 0
+
+
+def run_conversion(article_dir: Path) -> int:
+    from src.markdown import ConversionError, write_articles
+    from src.scraper import CollectionError, load_snapshot
+
+    snapshot = article_dir / "zendesk.json"
+    if not snapshot.is_file():
+        print(f"Missing {snapshot}. Run --collect first.", file=sys.stderr)
+        return 1
+    try:
+        articles = load_snapshot(snapshot)
+        paths = write_articles(articles, article_dir)
+    except (CollectionError, ConversionError) as exc:
+        print(f"Conversion failed: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"Conversion failed ({type(exc).__name__}) in {article_dir}", file=sys.stderr)
+        return 1
+    print(f"articles={len(articles)} markdown_files={len(paths)} directory={article_dir}")
     return 0
 
 
@@ -59,13 +80,18 @@ def run_provider_check(api_key: str, studio_query: str | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Collect help articles or check Amber Index.")
+    parser = argparse.ArgumentParser(description="Prepare help articles or check Amber Index.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--check", action="store_true", help="Check local setup offline, without a key."
     )
     mode.add_argument(
         "--collect", action="store_true", help="Save public Zendesk articles without a Gemini key."
+    )
+    mode.add_argument(
+        "--convert",
+        action="store_true",
+        help="Convert the saved Zendesk snapshot to Markdown offline.",
     )
     parser.add_argument(
         "--page-size", type=int, help="Zendesk page size for --collect (1 to 100, default 100)."
@@ -90,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings()
         if args.collect:
             return run_collection(settings.article_dir, args.page_size or 100)
+        if args.convert:
+            return run_conversion(settings.article_dir)
         if not args.check and not settings.api_key:
             parser.error("Set API_KEY in the environment or .env, or run with --check.")
         if (args.check_provider or args.studio_query is not None) and settings.api_key:

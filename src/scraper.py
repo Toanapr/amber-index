@@ -120,6 +120,11 @@ def _article(row: dict, section_id: int) -> Article | None:
         raise CollectionError("missing article locale")
     if row["draft"] or row["locale"].lower() != "en-us":
         return None
+    return _record(row, section_id)
+
+
+def _record(row: dict, section_id: int) -> Article | None:
+    """Validate the six fields shared by the live response and saved snapshot."""
     if "body" not in row:
         raise CollectionError("missing article body")
     body = row["body"]
@@ -146,6 +151,25 @@ def _article(row: dict, section_id: int) -> Article | None:
     except ValueError as exc:
         raise CollectionError(f"article {article_id} has invalid updated_at") from exc
     return Article(article_id, title, body, url, updated, section_id)
+
+
+def load_snapshot(path: Path) -> list[Article]:
+    """Read a local collection without fetching or silently dropping any records."""
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise CollectionError("invalid JSON in the Zendesk snapshot") from exc
+    if not isinstance(rows, list) or not rows:
+        raise CollectionError("expected a nonempty list of Zendesk articles")
+    articles: dict[int, Article] = {}
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or row.get("section_id") not in SECTION_IDS:
+            raise CollectionError(f"invalid section in snapshot record {index}")
+        article = _record(row, row["section_id"])
+        if not article or article.id in articles:
+            raise CollectionError(f"empty or duplicate article in snapshot record {index}")
+        articles[article.id] = article
+    return list(articles.values())
 
 
 def _read_section(
