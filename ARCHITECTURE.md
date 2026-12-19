@@ -102,6 +102,8 @@ remains searchable after the scheduled container exits.
 | [`src/sync.py`](src/sync.py) | Group remote versions, match expected positions and decide which documents can be retired. |
 | [`src/vector_store.py`](src/vector_store.py) | Select the store, validate metadata and handle Gemini reads, uploads, polling and individual document deletions. |
 | [`src/provider_check.py`](src/provider_check.py) | Verify model answers and return retrieved passages for AI Studio from the sample or full store. |
+| [`src/chat.py`](src/chat.py) and [`src/chat_api.py`](src/chat_api.py) | Serve the local demo, validate questions and match source links against the current collection. |
+| [`frontend/`](frontend/) | Render questions and replies, open verified guides and keep conversation history in the current tab. |
 
 The [exact system prompt](REQUIREMENTS.md#system-prompt) is shared by
 Python and AI Studio. The [Playground function](examples/search_uploaded_docs.json)
@@ -111,6 +113,36 @@ accepts a passage only if its citation references the selected store and
 matches a verified active part. A passage missing its header gets its source
 line from that part's metadata. The hosted model writes the answer.
 The import runs independently of this [manual demo step](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check).
+
+### Local chat
+
+The [optional browser demo](docs/phases/07.5-chatbot.md#run-locally) runs in
+one Uvicorn process on `127.0.0.1`. FastAPI serves the Vite build and accepts
+same-origin requests. Only the server reads `API_KEY` and `VECTOR_STORE_ID`.
+The importer image excludes frontend assets and chat dependencies.
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant API as Local FastAPI
+    participant G as Gemini
+    UI->>API: POST /api/chat with one question
+    API->>G: Read existing store and document metadata
+    G-->>API: All document pages
+    API->>G: Question, exact prompt and File Search tool
+    G-->>API: Answer and file citations
+    API->>API: Match citations to complete active versions
+    API-->>UI: Answer and up to three public article URLs
+```
+
+Each request uses the current inventory. An incomplete or ambiguous store
+stops retrieval. With no verified passage, the API returns a short refusal
+and an empty source list. Only the separate source list produces clickable
+links. The browser renders a limited set of Markdown elements in replies.
+
+The server allows three simultaneous searches, ten requests per address
+per minute and thirty per process per minute. These in-memory limits reset
+on restart. The chat has no public endpoint or user accounts.
 
 ## From article to searchable parts
 
