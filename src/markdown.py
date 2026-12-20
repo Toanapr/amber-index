@@ -240,6 +240,15 @@ def convert_article(article: Article) -> str:
     _describe_images(soup)
     _fence_embed_examples(soup)
     _convert_notices(soup)
+    # Empty Zendesk headings can still be link targets. Keep their anchors
+    # without emitting a heading or shifting the levels of real sections.
+    for heading in soup.find_all(HEADINGS):
+        if all(c.isspace() or unicodedata.category(c) == "Cf" for c in heading.get_text()):
+            heading.name = "span"
+            for space in heading.find_all(string=True):
+                space.extract()
+            for br in heading.select("br"):
+                br.decompose()
     title = " ".join(article.title.split())
     if soup.h1 and " ".join(soup.h1.get_text().split()) == title:
         soup.h1.decompose()

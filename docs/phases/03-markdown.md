@@ -15,6 +15,8 @@ byte-identical Markdown files. Repeating the conversion kept the same bytes.
 - [x] Convert with `markdownify`. Keep the heading hierarchy, lists, relative
       links, internal anchors, inline code and fenced blocks. Preserve
       whitespace inside code.
+- [x] Skip empty headings after processing image descriptions. Preserve
+      bookmarks and keep the levels of the remaining headings unchanged.
 - [x] Keep rows and columns in data tables. Convert simple TIP, NOTE and
       IMPORTANT notice tables into blockquotes.
 - [x] Write UTF-8 files to `data/articles/<id>-<slug>.md`. Start with an H1 and
@@ -62,6 +64,10 @@ tested snapshot and may change with future collections.
 
 One source link, `#Licensing` in article `55450681344915`, had no matching
 target in Zendesk. The converter kept the label as text and logged a warning.
+
+The follow-up check used the [46-article snapshot](09-retrieval.md).
+Only the YouTube Live Schedule guide changed. Its empty heading disappeared.
+All 146 internal links resolved, and Python and Docker produced identical files.
 
 The [offline tests](../../tests/test_markdown.py) render small fixtures for
 [links and headings](../../tests/fixtures/guide.html), [code](../../tests/fixtures/code.html)

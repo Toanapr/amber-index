@@ -270,6 +270,40 @@ def test_body_headings_nest_below_the_article_title():
     assert nested.h2.text == "Steps" and nested.h3.text == "Open"
 
 
+def test_empty_headings_do_not_shift_levels_or_change_the_article_hash():
+    source = article(
+        "<h1><br></h1><h2>Video setup</h2><p>Sign in.</p>"
+        '<h2 id="spacer">&nbsp;</h2><h3><span>\u200b</span></h3>'
+        '<h4><img alt="icon.png"></h4><h5>\ufeff \u2060</h5><h2>Playback</h2><pre>## \n</pre>'
+    )
+    clean = article("<h2>Video setup</h2><p>Sign in.</p><h2>Playback</h2><pre>## \n</pre>")
+    assert convert_article(source) == convert_article(clean)
+
+
+def test_empty_heading_anchors_and_useful_image_descriptions_survive():
+    source = article(
+        '<p><a href="#skip">Jump</a> <a href="#named">Go</a></p>'
+        '<h2 id="skip"><a name="named"></a>&nbsp;</h2>'
+        '<h2><img alt="Cold weather icon"></h2><p>Choose an icon.</p>'
+    )
+    html = render(convert_article(source))
+    assert [h.text for h in html.select("h2")] == ["Cold weather icon"]
+    assert [a["href"] for a in html.select("a[href]")] == ["#cold-weather-icon"] * 2
+
+
+def test_empty_heading_before_a_paragraph_keeps_its_referenced_bookmark():
+    source = article('<a href="#start">Jump</a><h2 id="start">&nbsp;</h2><p>Here</p>')
+    html = render(convert_article(source))
+    assert not html.h2
+    assert html.a["href"] == "#start"
+    assert html.find(id="start")
+
+
+def test_only_empty_headings_are_not_an_article():
+    with pytest.raises(ConversionError, match="no content"):
+        convert_article(article("<h1> </h1><h2>&nbsp;</h2><h3><br></h3>"))
+
+
 @pytest.mark.parametrize("option", [["--collect"], ["--page-size", "2"], ["--check-provider"]])
 def test_convert_is_an_independent_command(option, respx_mock):
     with pytest.raises(SystemExit) as exc:
