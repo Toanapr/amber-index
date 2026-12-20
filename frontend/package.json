@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test"
+    "test": "playwright test",
+    "eval:live": "node evaluation/live.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
