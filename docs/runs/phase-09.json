@@ -1,5 +1,5 @@
 {
-  "scope": "Local import, fresh Docker repeat and Chromium on loopback. No Railway deployment.",
+  "scope": "Local import, fresh Docker repeat and Chromium on loopback. See docs/last-run.log for the subsequent Railway deployment.",
   "imports": [
     {
       "runtime": "Python",

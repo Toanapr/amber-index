@@ -59,5 +59,5 @@ separate offline check, the production Docker image used its cached
 `--index --dry-run` produced 112 planned parts with a maximum of 800 tokens.
 
 The workflow runs on pull requests and pushes to `main`. The results above
-come from local runs. The [live cloud log](../last-run.log) covers the
+come from local runs. The [original cloud log](../runs/phase-06.json) covers the
 separate [Phase 06 deployment](06-deployment.md).

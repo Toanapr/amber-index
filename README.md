@@ -2,7 +2,7 @@
 
 OptiBot searches [46 Zendesk guides](docs/phases/09-retrieval.md) via Gemini File Search.
 [Railway](docs/phases/06-deployment.md) runs daily at 02:00 UTC.
-[Cloud logs](docs/last-run.log) cover the earlier 40-guide import.
+[Manual and scheduled runs](docs/last-run.log) verified 120 active parts with zero uploads.
 
 ## Run one import
 

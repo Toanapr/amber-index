@@ -282,7 +282,7 @@ after changing the runtime code.
 The importer emits one JSON summary on stdout and exits with 0 for success,
 1 for I/O errors or incomplete imports, and 2 for invalid arguments or a
 missing key. The [sanitized Railway log](docs/last-run.log) pairs the
-effective service settings with two manual executions.
+effective service settings with the deployed revision and per-run summaries.
 
 For example, if one of 40 articles changed and its replacement has three
 parts, the summary would look like this (expanded for readability).

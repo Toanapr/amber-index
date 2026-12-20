@@ -23,7 +23,7 @@ verified 112 active parts and exited without uploading a file.
       `VECTOR_STORE_ID` to the verified store. Configure [Railway Cron](https://docs.railway.com/cron-jobs)
       for `0 2 * * *`, or 02:00 UTC daily (09:00 in Vietnam).
 - [x] Trigger a cloud execution. Save the effective schedule and both
-      [sanitized run summaries](../last-run.log) for reviewers without
+      [sanitized run summaries](../runs/phase-06.json) for reviewers without
       Railway access.
 
 ## Deploy the importer
@@ -102,7 +102,7 @@ the default import exited with code 2.
 [Phase 05](05-delta-sync.md#simulated-changes-and-recovery) covers nonzero
 exits and recovery from a partial import.
 
-The [Railway log](../last-run.log) records both **manual** runs on
+The [original Railway log](../runs/phase-06.json) records both **manual** runs on
 December 19 UTC. The times below come from the importer. Railway's
 container durations also include startup and shutdown.
 
@@ -112,4 +112,5 @@ container durations also include startup and shutdown.
 | 18:21:11 | 0 | 0 | 40 | 0 | 0 | 112 | 5.09 s |
 
 At capture time Railway reported the next scheduled run as December 20,
-2026 at 02:00 UTC. No scheduled execution is included in this capture.
+2026 at 02:00 UTC. See the [latest Railway log](../last-run.log) for the
+[five-section deployment](09-retrieval.md#limits-and-deployment).

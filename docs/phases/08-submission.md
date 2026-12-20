@@ -14,7 +14,7 @@ the two packaging changes used for the final Docker checks.
 | Collection and conversion | [Markdown samples and fixtures](03-markdown.md#completion-check) · [File checks](../runs/phase-08.json) | 40 distinct Zendesk IDs produced 40 files. Source URLs and hashes matched. All 142 emitted internal links had targets. |
 | API upload | [First import and recovery](../runs/phase-04.json) · [Python uploader](../../src/vector_store.py) | The first pass indexed 109 parts. A retry added the missing three. All 112 were active at review. |
 | Hosted assistant | [AI Studio screenshot](../assistant-demo.png) · [Reproduction steps](04-vector-store.md#reproduce-the-ai-studio-check) | The answer gives five steps and links to the [single-video guide](https://support.optisigns.com/hc/en-us/articles/360051014713-How-to-Use-YouTube-with-OptiSigns). |
-| Daily job | [Railway configuration](../../deploy/railway.graphql) · [Cloud log](../last-run.log) | Railway confirmed `0 2 * * *`. Both recorded manual executions skipped 40 articles and uploaded zero files. |
+| Daily job | [Railway configuration](../../deploy/railway.graphql) · [Original cloud log](../runs/phase-06.json) | Railway confirmed `0 2 * * *`. Both recorded manual executions skipped 40 articles and uploaded zero files. |
 | Change detection | [Live repeats](../runs/phase-08.json) · [Simulated edits and recovery](05-delta-sync.md#simulated-changes-and-recovery) | Each fresh container found the same 112 active parts. Offline fixtures exercised new articles, edits and interrupted uploads. |
 | Tests | [GitHub Actions](https://github.com/Toanapr/amber-index/actions/runs/50527148462) · [Test coverage](07-tests.md) | 227 Python tests, both Ruff checks, the frontend build and seven Chromium tests passed on the reviewed revision. |
 
@@ -81,7 +81,7 @@ mount with the pinned store. An offline dry run of the saved files found
 - The tested AI Studio Playground needed a manual function response.
   Python retrieved the cited passages from the API-populated store.
   The [local chatbot](../chat-demo.png) handles retrieval automatically.
-- The [cloud log](../last-run.log) records the deployed importer revision
+- The [original cloud log](../runs/phase-06.json) records the deployed importer revision
   and two manual runs. The next scheduled run at review time was
   December 20 at 02:00 UTC. A GitHub push does not update this CLI deployment.
 - The source of one [broken heading link](03-markdown.md#completion-check)

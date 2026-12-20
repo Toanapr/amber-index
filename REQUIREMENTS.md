@@ -11,9 +11,9 @@ A fresh Docker repeat uploaded zero files.
 [Offline fixtures](docs/phases/05-delta-sync.md#simulated-changes-and-recovery)
 verified edited articles and interrupted replacements. [AI Studio](docs/assistant-demo.png)
 answered the demo question using a manual function response. The
-[Railway job](docs/phases/06-deployment.md) has a daily schedule.
-Two [manual cloud executions](docs/last-run.log) of the original four-section
-importer completed with zero failures.
+[Railway job](docs/phases/06-deployment.md) now refreshes all five sections
+daily. The [production log](docs/last-run.log) identifies the deployed
+revision, trigger and article counts.
 
 ## Scope
 

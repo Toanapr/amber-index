@@ -31,6 +31,8 @@ contained 40 guides in 112 active parts.
       separate from CI and the daily job.
 - [x] Review a complete live run, compare it with the baseline and
       document limitations. Keep secrets and chat transcripts out of Git.
+- [x] Deploy the five-section importer to Railway and verify both a manual
+      run and a scheduled run against the same store.
 
 ## What changed
 
@@ -114,8 +116,19 @@ The evaluation measures this sample and can flag valid paraphrases.
 The [required prompt](../../prompts/optibot.txt) and the manual
 [AI Studio step](04-vector-store.md#reproduce-the-ai-studio-check) are unchanged.
 
-The shared Gemini store contains the added articles. The local chat
-remains on loopback. The [Railway deployment](06-deployment.md#deploy-the-importer)
-still refreshes the original four sections. Redeploy the importer to refresh
-the fifth section on the daily schedule. The older job leaves the new
-articles in the store when they are absent from its scan.
+Railway deployed the importer from
+[`f17336e`](https://github.com/Toanapr/amber-index/commit/f17336e13ded3fabc79f21b9c1107217a3d5cb3c)
+on December 20, 2026 (UTC). [GitHub Actions](https://github.com/Toanapr/amber-index/actions/runs/50566814779)
+passed the Python, Docker and browser jobs for that revision. The
+[production log](../last-run.log) records the five-section import and
+the daily schedule. The chat remains local.
+
+| Trigger on December 20 | Importer start (UTC) | Articles skipped | Files uploaded | Active parts | Failures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Manual | 01:48:38 | 46 | 0 | 120 | 0 |
+| Scheduled | 02:02:04 | 46 | 0 | 120 | 0 |
+
+Both runs exited after verifying the inventory. The configured time is
+02:00 UTC. [Railway](https://docs.railway.com/cron-jobs) allows a few minutes
+of variation in the actual start time. The log records Railway's container
+timestamps separately from the importer's start time.
