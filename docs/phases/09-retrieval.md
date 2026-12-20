@@ -123,7 +123,7 @@ Railway deployed the importer from
 [`f17336e`](https://github.com/Toanapr/amber-index/commit/f17336e13ded3fabc79f21b9c1107217a3d5cb3c)
 on December 20, 2026 (UTC). [GitHub Actions](https://github.com/Toanapr/amber-index/actions/runs/50566814779)
 passed the Python, Docker and browser jobs for that revision. The
-[production log](../last-run.log) records the five-section import and
+[original production log](../runs/phase-09-railway.json) records the five-section import and
 the daily schedule. The chat remains local.
 
 | Trigger on December 20 | Importer start (UTC) | Articles skipped | Files uploaded | Active parts | Failures |
@@ -135,3 +135,12 @@ Both runs exited after verifying the inventory. The configured time is
 02:00 UTC. [Railway](https://docs.railway.com/cron-jobs) allows a few minutes
 of variation in the actual start time. The log records Railway's container
 timestamps separately from the importer's start time.
+
+### Follow-up deployment
+
+After [CI passed](https://github.com/Toanapr/amber-index/actions/runs/50570844339),
+Railway ran [`4cb706e`](https://github.com/Toanapr/amber-index/commit/4cb706e3df1b10c7c95b60d709d2d7b8be62d604)
+twice on December 20. Both [checks](../last-run.log) were manual. The first
+updated the YouTube Live Schedule guide after [heading cleanup](03-markdown.md#completion-check),
+uploaded two parts and skipped 45 guides. The repeat skipped all 46 guides
+and uploaded nothing. Both verified 120 active parts with zero failures.
