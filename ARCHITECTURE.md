@@ -14,7 +14,7 @@ offline setup check work without a Gemini key.
 | Command | Current behavior |
 | --- | --- |
 | `uv run python main.py --check` | Checks write access offline without a key. |
-| `uv run python main.py --collect` | Fetches the four public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
+| `uv run python main.py --collect` | Fetches five public Zendesk sections and saves a verified HTML snapshot in `ARTICLE_DIR`. |
 | `uv run python main.py --convert` | Reads the saved snapshot offline and writes one complete Markdown file per article. |
 | `uv run python main.py` | Fetches fresh articles, writes Markdown, syncs changes to Gemini and prints one JSON summary. |
 | `uv run python main.py --check-provider` | Uploads or reuses one sample, asks the demo question and checks the answer and File Search citation. |
@@ -102,6 +102,7 @@ remains searchable after the scheduled container exits.
 | [`src/sync.py`](src/sync.py) | Group remote versions, match expected positions and decide which documents can be retired. |
 | [`src/vector_store.py`](src/vector_store.py) | Select the store, validate metadata and handle Gemini reads, uploads, polling and individual document deletions. |
 | [`src/provider_check.py`](src/provider_check.py) | Verify model answers and return retrieved passages for AI Studio from the sample or full store. |
+| [`src/retrieval.py`](src/retrieval.py) | Select a guide for ambiguous topics such as dashboard settings and comparisons of YouTube apps. |
 | [`src/chat.py`](src/chat.py) and [`src/chat_api.py`](src/chat_api.py) | Serve the local demo, validate questions and match source links against the current collection. |
 | [`frontend/`](frontend/) | Render questions and replies, open verified guides and keep conversation history in the current tab. |
 
@@ -140,6 +141,19 @@ stops retrieval. With no verified passage, the API returns a short refusal
 and an empty source list. Only the separate source list produces clickable
 links. The browser renders a limited set of Markdown elements in replies.
 
+For YouTube setup, playback, app comparisons, playlists and Power BI
+dashboards, [guide selection](src/retrieval.py) identifies an article by
+its Zendesk ID.
+When present, its ID scopes the [File Search query](src/provider_check.py)
+and the subsequent citation check. Search hints accompany the question.
+The five-line system prompt stays unchanged. Other questions and collections
+without the selected guide use the full store. A short Zendesk link can
+resolve to a canonical URL only from a verified passage for that request.
+Recognized refusals discard incidental citations even when the model
+mentions supported products as examples.
+The [browser evaluation](docs/phases/09-retrieval.md#run-the-evaluation)
+exercises this path separately from the offline tests.
+
 The server allows three simultaneous searches, ten requests per address
 per minute and thirty per process per minute. These in-memory limits reset
 on restart. The chat has no public endpoint or user accounts.
@@ -155,9 +169,10 @@ under `https://support.optisigns.com`.
 GET /api/v2/help_center/en-us/sections/{section_id}/articles.json?page[size]=100
 ```
 
-Start with YouTube and other video platforms (`26324076807315`), Google Apps
-(`26324064516755`), Microsoft Apps (`26324023523603`) and Weather
-(`26323968117139`). Follow [cursor pagination](https://developer.zendesk.com/documentation/api-basics/pagination/paginating-through-lists-using-cursor-pagination/).
+Read YouTube and other video platforms (`26324076807315`), Google Apps
+(`26324064516755`), Microsoft Apps (`26324023523603`), Weather
+(`26323968117139`) and YouTube and Social Media Integrations
+(`26319006646035`). Follow [cursor pagination](https://developer.zendesk.com/documentation/api-basics/pagination/paginating-through-lists-using-cursor-pagination/).
 Filter drafts, empty bodies and other locales. Keep the newest `updated_at`
 for each ID. Each section must yield eligible articles. Require at least 30
 unique IDs overall and the YouTube guide (`360051014713`).

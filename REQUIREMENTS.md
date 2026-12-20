@@ -5,13 +5,15 @@ A reader should get a short answer and a link to the instructions they can
 follow. An operator should be able to run the import twice without sending
 unchanged articles again.
 
-**Current status.** [Gemini File Search](docs/phases/04-vector-store.md)
-holds 40 articles in 112 active parts. [Fresh Docker imports](docs/runs/phase-05.json)
-uploaded zero files. [Offline fixtures](docs/phases/05-delta-sync.md#simulated-changes-and-recovery)
+**Current status.** The [follow-up import](docs/phases/09-retrieval.md)
+expanded Gemini File Search from 40 articles to 46 in 120 active parts.
+A fresh Docker repeat uploaded zero files.
+[Offline fixtures](docs/phases/05-delta-sync.md#simulated-changes-and-recovery)
 verified edited articles and interrupted replacements. [AI Studio](docs/assistant-demo.png)
 answered the demo question using a manual function response. The
 [Railway job](docs/phases/06-deployment.md) has a daily schedule.
-Two [manual cloud executions](docs/last-run.log) completed with zero failures.
+Two [manual cloud executions](docs/last-run.log) of the original four-section
+importer completed with zero failures.
 
 ## Scope
 

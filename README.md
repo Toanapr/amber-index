@@ -1,8 +1,8 @@
 # Amber Index
 
-OptiBot searches 40 Zendesk guides via the Gemini File Search API.
-[Railway](docs/phases/06-deployment.md) syncs them daily at 02:00 UTC.
-[Cloud logs](docs/last-run.log) show two manual runs with 112 active parts and zero uploads.
+OptiBot searches [46 Zendesk guides](docs/phases/09-retrieval.md) via Gemini File Search.
+[Railway](docs/phases/06-deployment.md) runs daily at 02:00 UTC.
+[Cloud logs](docs/last-run.log) cover the earlier 40-guide import.
 
 ## Run one import
 
@@ -30,7 +30,7 @@ expose its internal chunk count.
 
 [AI Studio](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check)
 used a manual function response. The [local chat](docs/phases/07.5-chatbot.md#run-locally)
-retrieves sources automatically.
+retrieves sources automatically. [Replay the chat checks](docs/phases/09-retrieval.md#run-the-evaluation).
 
 [![AI Studio answers the YouTube question and cites the guide](docs/assistant-demo.png)](docs/assistant-demo.png)
 

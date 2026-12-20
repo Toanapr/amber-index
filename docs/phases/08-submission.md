@@ -1,6 +1,6 @@
 # Phase 08 · Review the submission
 
-[← Local chatbot](07.5-chatbot.md) · [All phases](../../PHASES.md) · [README](../../README.md)
+[← Local chatbot](07.5-chatbot.md) · [All phases](../../PHASES.md) · [Next → Retrieval quality](09-retrieval.md)
 
 **Reviewed on December 19, 2026 (UTC).** The review started from a signed-out
 [public checkout](https://github.com/Toanapr/amber-index/tree/25c94e52e26481b6e9e1955337685007fa309966).

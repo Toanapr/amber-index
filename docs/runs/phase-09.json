@@ -1,0 +1,127 @@
+{
+  "scope": "Local import, fresh Docker repeat and Chromium on loopback. No Railway deployment.",
+  "imports": [
+    {
+      "runtime": "Python",
+      "run_id": "0467cd89-c6dd-4341-8128-83328c8f198c",
+      "time_utc": "2026-12-19T19:32:32+00:00",
+      "fetched": 46,
+      "planned_parts": 120,
+      "added": 6,
+      "updated": 0,
+      "skipped": 40,
+      "failed": 0,
+      "files_uploaded": 8,
+      "files_indexed": 8,
+      "chunks_indexed": 8,
+      "active_parts": 120,
+      "inventory_verified": true,
+      "duration_s": 82.27
+    },
+    {
+      "runtime": "Docker",
+      "run_id": "424a122a-36e4-4a9d-80e0-84defcb4f732",
+      "time_utc": "2026-12-19T19:34:15+00:00",
+      "fetched": 46,
+      "planned_parts": 120,
+      "added": 0,
+      "updated": 0,
+      "skipped": 46,
+      "failed": 0,
+      "files_uploaded": 0,
+      "files_indexed": 0,
+      "chunks_indexed": 0,
+      "active_parts": 120,
+      "inventory_verified": true,
+      "duration_s": 5.31
+    }
+  ],
+  "store_check": {
+    "local_files": 46,
+    "verified_active_parts": 120,
+    "all_metadata_and_hashes_match": true,
+    "docker_check_index_exit_code": 0,
+    "demo_retries_for_missing_article_url_label": 1
+  },
+  "evaluation": {
+    "method": "Same 26 turns and three repeats. All saved replies screened with the final rules, including the single-video app check. Counts are screening results.",
+    "model": "gemini-3.5-flash-lite",
+    "unique_questions": 23,
+    "original_manual_grades": {
+      "pass": 23,
+      "partial": 2,
+      "fail": 1
+    },
+    "baseline": {
+      "start_utc": "2026-12-19T19:22:49.166Z",
+      "main": 26,
+      "passed": 22,
+      "flagged_ids": [
+        4,
+        6,
+        8,
+        19
+      ],
+      "repeat_ids": [
+        4,
+        6,
+        8
+      ],
+      "flagged_repeat_ids": [
+        4,
+        6,
+        8
+      ],
+      "http_errors": 0,
+      "median_ms": 6901.0,
+      "slowest_ms": 39550
+    },
+    "first_replay": {
+      "start_utc": "2026-12-19T19:36:48.442Z",
+      "main": 26,
+      "passed": 23,
+      "flagged_ids": [
+        19,
+        23,
+        26
+      ],
+      "repeat_ids": [
+        4,
+        6,
+        8
+      ],
+      "flagged_repeat_ids": [],
+      "http_errors": 0,
+      "median_ms": 6986.5,
+      "slowest_ms": 11209
+    },
+    "final_replay": {
+      "start_utc": "2026-12-19T19:41:04.091Z",
+      "main": 26,
+      "passed": 26,
+      "flagged_ids": [],
+      "repeat_ids": [
+        4,
+        6,
+        8
+      ],
+      "flagged_repeat_ids": [],
+      "http_errors": 0,
+      "median_ms": 7226.5,
+      "slowest_ms": 9791
+    },
+    "final_source_ids_checked": [
+      360017964153,
+      360019517953,
+      360024859713,
+      360037463934,
+      360051014713,
+      360059386254
+    ],
+    "final_source_check": "Each public URL returned HTTP 200 and the heading matched the Zendesk title.",
+    "initial_replay_flags_before_adding_single_video_check": [
+      23,
+      26
+    ]
+  }
+}

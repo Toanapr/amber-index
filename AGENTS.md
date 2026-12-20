@@ -63,7 +63,7 @@ docker run --rm --network none amber-index:dev --check
 
 ## Finish a task
 
-- Update the phase checklist and [progress table](PHASES.md#eight-phases)
+- Update the phase checklist and [progress table](PHASES.md#implementation-phases)
   only for work verified against its completion check. Label examples and
   manual runs accurately. Keep the [README](README.md) within one page.
 - Review `git diff --check` and `git status --short`. Inspect new files before

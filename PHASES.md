@@ -6,18 +6,18 @@ Start with one article and verify that the assistant can cite it. Then
 index at least 30 articles and prove that a second run uploads nothing
 when the source is unchanged.
 
-**Current progress.** The [final review](docs/phases/08-submission.md)
-verified the public evidence and repeated the live import in three fresh
-containers. Each run skipped 40 unchanged articles and confirmed 112 active
-parts. The [AI Studio answer](docs/assistant-demo.png) and the
-[local chatbot](docs/phases/07.5-chatbot.md) use the same collection.
+**Current progress.** [Phase 9](docs/phases/09-retrieval.md) expanded
+the collection to 46 guides in 120 active parts. The final browser run
+passed all 26 checks and three repeats. The [Railway job](docs/phases/06-deployment.md)
+still runs the original four-section importer.
 
-## Eight phases
+## Implementation phases
 
 The eight core phases allow **7 hours 30 minutes for implementation and
 review** plus **30 minutes for fixes**. Time windows are measured from the
 start of the build. Phase 7.5 is an optional chatbot demo that uses time
-saved in the earlier phases.
+saved in the earlier phases. Phase 9 is additional work after the review,
+outside the original timebox.
 
 | Phase | Budget | Status | Completion check |
 | --- | ---: | --- | --- |
@@ -30,6 +30,7 @@ saved in the earlier phases.
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Verified offline | 201 tests passed, including paginated imports, retry limits and recovery. Both Ruff checks passed. |
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Verified locally | The browser opened three cited guides. An unrelated question returned no sources. Retry worked after a simulated failure. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Verified locally | The [Docker checks](docs/runs/phase-08.json) passed. The [screenshot](docs/assistant-demo.png) and [cloud log](docs/last-run.log) opened without sign-in. |
+| [09 · Retrieval quality and evaluation](docs/phases/09-retrieval.md) | Follow-up | Verified locally | [Live results](docs/runs/phase-09.json) show 26/26 checks and 3/3 repeats passed. A fresh Docker import skipped all 46 articles. |
 
 ## Review notes
 
