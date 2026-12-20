@@ -1,4 +1,4 @@
-"""Run the local chat service against Gemini SDK objects without network access."""
+"""Exercise local and public chat against Gemini SDK objects without network access."""
 
 import httpx
 import pytest
@@ -13,6 +13,8 @@ from src.provider_check import ARTICLE_URL, PROMPT, QUESTION, YOUTUBE_ARTICLE_ID
 STORE = "fileSearchStores/test-index"
 YOUTUBE = ArticleParts(YOUTUBE_ARTICLE_ID, ARTICLE_URL, "a" * 64, ("setup", "save"))
 ORIGIN = "http://127.0.0.1:8000"
+DOMAIN = "demo.up.railway.app"
+PUBLIC = {"Origin": f"https://{DOMAIN}", "X-Real-IP": "192.0.2.1"}
 BODY = {"question": QUESTION}
 
 
@@ -153,6 +155,82 @@ def test_only_local_same_origin_browsers_can_search(api, fake):
     assert api.post("/api/chat", json=BODY, headers={"Host": "other.test"}).status_code == 400
     assert api.get("/.env").status_code == api.get("/src/config.py").status_code == 404
     fake[1].get.assert_not_called()
+
+
+@pytest.fixture
+def public_chat(api, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHAT_PUBLIC_DOMAIN", DOMAIN)
+    monkeypatch.setattr(chat_api, "WEB_ROOT", tmp_path)
+    (tmp_path / "index.html").write_text("Test chat")
+    # Railway forwards the HTTPS browser request to Uvicorn over HTTP.
+    with TestClient(chat_api.create_app(), base_url=f"http://{DOMAIN}") as browser:
+        yield browser
+
+
+def test_public_chat_readiness_never_queries_gemini(public_chat, fake, monkeypatch):
+    response = public_chat.get("/")
+    assert response.text == "Test chat"
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    probe = {"Host": "healthcheck.railway.app"}
+    assert public_chat.get("/healthz", headers=probe).json() == {"status": "ok"}
+    assert public_chat.get("/healthz", headers={"Host": "other.test"}).status_code == 400
+    monkeypatch.delenv("VECTOR_STORE_ID")
+    assert public_chat.get("/healthz").status_code == 503
+    monkeypatch.setenv("VECTOR_STORE_ID", STORE)
+    (chat_api.WEB_ROOT / "index.html").unlink()
+    assert public_chat.get("/healthz").status_code == 503
+    fake[1].get.assert_not_called()
+
+
+def test_public_chat_rejects_untrusted_or_oversized_requests(public_chat, fake):
+    for headers in (
+        {},
+        {"Origin": "https://other.test"},
+        {"Origin": f"http://{DOMAIN}"},
+        PUBLIC | {"Host": "healthcheck.railway.app"},
+    ):
+        assert public_chat.post("/api/chat", headers=headers, json=BODY).status_code == 403
+    assert public_chat.post("/api/chat", headers=PUBLIC, content="x" * 16385).status_code == 413
+    assert public_chat.post("/api/chat", headers=PUBLIC, content="x").status_code == 415
+    stream = public_chat.post("/api/chat", headers=PUBLIC, content=iter([b"{}"]))
+    assert stream.status_code == 411
+    fake[1].get.assert_not_called()
+
+
+def test_public_chat_has_individual_and_shared_minute_limits(public_chat, fake, monkeypatch):
+    monkeypatch.setattr(chat_api, "monotonic", lambda: 0)
+    for number in range(1, 4):
+        headers = PUBLIC | {"X-Real-IP": f"192.0.2.{number}"}
+        for _ in range(5):
+            assert public_chat.post("/api/chat", headers=headers, json=BODY).status_code == 200
+        headers["X-Forwarded-For"] = "192.0.2.10"
+        assert public_chat.post("/api/chat", headers=headers, json=BODY).status_code == 429
+    headers = PUBLIC | {"X-Real-IP": "192.0.2.4"}
+    assert public_chat.post("/api/chat", headers=headers, json=BODY).status_code == 429
+    assert fake[0].interactions.create.call_count == 15
+    monkeypatch.setattr(chat_api, "monotonic", lambda: 60)
+    assert public_chat.post("/api/chat", headers=headers, json=BODY).status_code == 200
+
+
+def test_public_budget_expires_one_question_at_a_time(public_chat, fake, monkeypatch):
+    monkeypatch.setattr(chat_api, "DAILY_LIMIT", 2)
+    for now in (0, 60):
+        monkeypatch.setattr(chat_api, "monotonic", lambda t=now: t)
+        assert public_chat.post("/api/chat", headers=PUBLIC, json=BODY).status_code == 200
+    other = PUBLIC | {"X-Real-IP": "2001:db8::1"}
+    blocked = public_chat.post("/api/chat", headers=other, json=BODY)
+    assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == str(chat_api.DAY - 60)
+    assert fake[0].interactions.create.call_count == 2
+    monkeypatch.setattr(chat_api, "monotonic", lambda: chat_api.DAY)
+    assert public_chat.post("/api/chat", headers=other, json=BODY).status_code == 200
+    assert public_chat.post("/api/chat", headers=other, json=BODY).status_code == 429
+
+
+def test_public_domain_cannot_allow_wildcards(monkeypatch):
+    monkeypatch.setenv("CHAT_PUBLIC_DOMAIN", "*.up.railway.app")
+    with pytest.raises(ValueError, match="hostname"):
+        chat_api.create_app()
 
 
 def test_request_limit_resets_without_sending_blocked_calls_to_gemini(api, fake, monkeypatch):

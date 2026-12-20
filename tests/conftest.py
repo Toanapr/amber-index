@@ -21,6 +21,7 @@ def clean_workspace(tmp_path, monkeypatch):
         "API_KEY",
         "VECTOR_STORE_ID",
         "ARTICLE_DIR",
+        "CHAT_PUBLIC_DOMAIN",
         "GOOGLE_API_KEY",
         "GEMINI_API_KEY",
         "GOOGLE_GENAI_USE_VERTEXAI",

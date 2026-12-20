@@ -22,6 +22,7 @@ class Settings:
     article_dir: Path
     api_key: str | None = field(repr=False)
     vector_store_id: str | None = None
+    public_domain: str | None = None
 
 
 def load_settings() -> Settings:
@@ -34,4 +35,5 @@ def load_settings() -> Settings:
         article_dir=Path(read("ARTICLE_DIR") or "data/articles").expanduser(),
         api_key=read("API_KEY"),
         vector_store_id=read("VECTOR_STORE_ID"),
+        public_domain=read("CHAT_PUBLIC_DOMAIN"),
     )
