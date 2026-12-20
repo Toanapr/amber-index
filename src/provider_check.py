@@ -65,12 +65,13 @@ def prepare_sample(client: genai.Client, store: str, *, allow_upload: bool) -> b
     return False
 
 
-def cited_passages(
+def _verified_reply(
     reply: interactions.Interaction, store: str, inventory: list[dict[str, str]] | None
-) -> dict[str, str]:
-    """Return retrieved text from the selected store, never the model's generated answer."""
+) -> tuple[str, dict[str, str]]:
+    """Keep verified excerpts for AI Studio, but withhold answers mixing in other sources."""
     if reply.status != "completed":
         raise StoreError("Gemini did not complete the request.")
+    answer = reply.output_text or ""
     passages = {}
     for step in reply.steps or []:
         if step.type != "model_output":
@@ -79,25 +80,24 @@ def cited_passages(
             if block.type != "text":
                 continue
             for citation in block.annotations or []:
-                if citation.type != "file_citation" or citation.document_uri != store:
+                if citation.type != "file_citation":
+                    if citation.type in ("url_citation", "place_citation"):
+                        answer = ""
                     continue
                 fields = citation.custom_metadata or {}
                 url = fields.get("source_url")
-                text = citation.source
-                if not url or not text or not text.strip():
+                text = citation.source or ""
+                known = url == ARTICLE_URL if inventory is None else fields in inventory
+                if citation.document_uri != store or not known or not url or not text.strip():
+                    answer = ""
                     continue
-                if inventory is None:
-                    if url != ARTICLE_URL:
-                        continue
-                else:
-                    if fields not in inventory:
-                        continue
+                if inventory is not None:
                     # Gemini sometimes returns a subsection without its original header.
                     label = f"Article URL: {url}"
                     if label not in text:
                         text = f"{label}\n\n{text}"
                 passages[text] = url
-    return passages
+    return answer, passages
 
 
 def verify_answer(answer: str, *, retrieved: set[str] | None = None) -> None:
@@ -146,8 +146,7 @@ def query_store(
             inventory = parts
             tool.update(metadata_filter=f'article_id="{guide.article_id}"', top_k=8)
             question = f"{question}\n\nSearch guidance: {guide.guidance}"
-    reply = _ask(client, question, tool)
-    return reply.output_text or "", cited_passages(reply, store, inventory)
+    return _verified_reply(_ask(client, question, tool), store, inventory)
 
 
 def _function_result(passages: dict[str, str]) -> str:

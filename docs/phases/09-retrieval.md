@@ -25,6 +25,9 @@ contained 40 guides in 112 active parts.
 - [x] Improve evidence selection for related apps and ambiguous settings.
       Keep the [system prompt](../../REQUIREMENTS.md#system-prompt) unchanged.
       Cite only complete, active versions from the configured store.
+- [x] Verify [local chat refusals](../../tests/test_chat_api.py) when a reply
+      mixes valid and invalid sources or a link points to a different guide
+      from the one displayed.
 - [x] Automate the 26 turns and three repeats. Check expected article IDs,
       key instructions, refusals, source limits and response times.
 - [x] Add offline regression tests. Keep live evaluation opt-in and

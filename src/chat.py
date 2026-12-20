@@ -12,7 +12,8 @@ NO_ANSWER = (
     "Try asking about a specific app or display setting."
 )
 URL = re.compile(r"https?://[^\s<>\[\]()]+", re.I)
-LINK = re.compile(r"\[([^\]]*)\]\(https?://[^)\n]*\)", re.I)
+PORTAL = re.compile(r"https?://app\.optisigns\.com/?", re.I)
+LINK = re.compile(r"\[([^\]]*)\]\(([^)\n]*)\)")
 CITATION = re.compile(r"\[?(?:\*\*)?\bArticle URL\s*:", re.I)
 GUIDE = re.compile(r"(https://support\.optisigns\.com/hc/en-us/articles/[1-9][0-9]*)(?:-[^/?#]+)?")
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+", re.M)
@@ -33,6 +34,15 @@ class ChatAnswer:
     sources: list[str]
 
 
+def _valid_link(label: str, target: str, aliases: dict[str, str]) -> bool:
+    """A Markdown link displaying a URL must lead to the same guide."""
+    target = target.strip().strip("<>")
+    if target not in aliases and not PORTAL.fullmatch(target):
+        return False
+    label = label.strip().strip("*")
+    return not URL.fullmatch(label) or aliases.get(label, label) == aliases.get(target, target)
+
+
 def grounded_answer(text: str, passages: dict[str, str]) -> ChatAnswer:
     """Separate display text from links verified against active, complete versions."""
     if not passages or REFUSAL.search(text[:240].replace("’", "'")):
@@ -46,30 +56,37 @@ def grounded_answer(text: str, passages: dict[str, str]) -> ChatAnswer:
         if match := GUIDE.fullmatch(url):
             aliases[match[1]] = url
     cited: list[str] = []
-    has_reference = False
     lines = []
-    for line in text.splitlines():
-        links = [url.rstrip(".,!*") for url in URL.findall(line)]
-        for link in links:
+    for raw in text.splitlines():
+        line, *references = CITATION.split(raw)
+        if any(not URL.search(ref) for ref in references):
+            return ChatAnswer(NO_ANSWER, [])
+        if any(not _valid_link(label, target, aliases) for label, target in LINK.findall(raw)):
+            return ChatAnswer(NO_ANSWER, [])
+        # Validate every reference before removing links from the displayed answer.
+        # A portal sign-in link is an instruction, unless presented as a citation.
+        for match in URL.finditer(raw):
+            link = match[0].rstrip(".,!*")
+            if match.start() < len(line) and PORTAL.fullmatch(link):
+                continue
             source = aliases.get(link)
-            if source and source not in cited:
+            if not source:
+                return ChatAnswer(NO_ANSWER, [])
+            if source not in cited:
                 cited.append(source)
-            if CITATION.search(line) or link.startswith("https://support.optisigns.com/"):
-                has_reference = True
         # The model sometimes uses a Markdown link instead of a separate source line.
-        if links and re.match(
+        if URL.search(line) and re.match(
             r"^\s*(?:for more|for (?:a |the )?(?:full|detailed)|see also)", line, re.I
         ):
             continue
-        line = CITATION.split(line, maxsplit=1)[0]
         line = LINK.sub(r"\1", line)
-        line = re.sub(r"https?://app\.optisigns\.com/?(?=[\s.,!]|$)", "the OptiSigns portal", line)
+        line = PORTAL.sub("the OptiSigns portal", line)
         line = URL.sub("", line).rstrip()
         if not line or (line.strip(" *-+•[]") and line.strip(" *:").lower() != "sources"):
             lines.append(line)
 
     answer = "\n".join(lines).strip()
-    if not answer or (has_reference and not cited):
+    if not answer:
         return ChatAnswer(NO_ANSWER, [])
     sources = (cited or verified)[:3]
     if len(BULLET.findall(answer)) > 5:

@@ -30,7 +30,7 @@ outside the original timebox.
 | [07 · Test the pipeline](docs/phases/07-tests.md) | 60 min | Verified offline | 201 tests passed, including paginated imports, retry limits and recovery. Both Ruff checks passed. |
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Verified locally | The browser opened three cited guides. An unrelated question returned no sources. Retry worked after a simulated failure. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Verified locally | The [Docker checks](docs/runs/phase-08.json) passed. The [screenshot](docs/assistant-demo.png) and [original cloud log](docs/runs/phase-06.json) opened without sign-in. |
-| [09 · Retrieval quality and evaluation](docs/phases/09-retrieval.md) | Follow-up | Evaluated locally and deployed | [Browser results](docs/runs/phase-09.json) show 26/26 checks and 3/3 repeats passed. [Railway](docs/last-run.log) verified 120 active parts across 46 articles. |
+| [09 · Retrieval quality and evaluation](docs/phases/09-retrieval.md) | Follow-up | Importer deployed, chat tested locally | [Browser results](docs/runs/phase-09.json) show 26/26 checks and 3/3 repeats passed. [Regression tests](tests/test_chat_api.py) cover mixed citations. [Railway](docs/last-run.log) verified 120 active parts across 46 articles. |
 
 ## Review notes
 

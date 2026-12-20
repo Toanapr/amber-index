@@ -98,6 +98,25 @@ def test_no_verified_evidence_means_no_instructions_or_links(api, fake, annotati
     assert response.json() == {"answer": NO_ANSWER, "sources": []}
 
 
+@pytest.mark.parametrize(
+    "unverified",
+    [
+        citation(2, store="fileSearchStores/other"),
+        citation(2, content_hash="e" * 64),
+        citation(2, part_hash="f" * 64),
+        citation(2, source=" "),
+        interactions.URLCitation(url="https://example.org/other"),
+    ],
+)
+def test_one_valid_annotation_cannot_vouch_for_a_mixed_answer(api, fake, unverified):
+    fake[0].interactions.create.return_value = reply(
+        f"Paste the link. An Enterprise plan is required.\nArticle URL: {ARTICLE_URL}",
+        unverified,
+        citation(),
+    )
+    assert api.post("/api/chat", json=BODY).json() == {"answer": NO_ANSWER, "sources": []}
+
+
 def test_no_store_or_incomplete_versions_never_start_a_search(api, fake, monkeypatch):
     client, _, documents = fake
     documents.popitem()
@@ -194,6 +213,51 @@ def test_move_markdown_citations_to_sources_without_losing_steps():
     )
     assert grounded_answer(text, {"body": ARTICLE_URL}) == ChatAnswer(
         "Sign in at the OptiSigns portal.\n* Click **Save**.", [ARTICLE_URL]
+    )
+
+
+@pytest.mark.parametrize(
+    "bad_reference",
+    [
+        "Article URL: https://support.optisigns.com/hc/en-us/articles/999999999999",
+        "Article URL: https://example.org/other",
+        "Article URL: missing",
+        "Article URL: https://app.optisigns.com/",
+        f"Article URL: [{ARTICLE_URL}](https://example.org/other)",
+        f"Article URL: [{ARTICLE_URL}](../other)",
+        "For more details, see [pricing](https://support.optisigns.com/hc/en-us/articles/123).",
+        "[Pricing](https://example.org/other)",
+    ],
+)
+def test_reject_the_whole_answer_when_a_second_reference_is_unverified(bad_reference):
+    text = (
+        f"Paste the video link.\nArticle URL: {ARTICLE_URL}\n"
+        f"You must purchase an Enterprise plan.\n{bad_reference}"
+    )
+    assert grounded_answer(text, {"Paste a link.": ARTICLE_URL}) == ChatAnswer(NO_ANSWER, [])
+
+
+def test_incomplete_source_label_cannot_fall_back_to_an_annotation():
+    assert grounded_answer("Try this.\n**Article URL:**", {"body": ARTICLE_URL}) == ChatAnswer(
+        NO_ANSWER, []
+    )
+
+
+def test_displayed_url_and_markdown_target_must_agree_even_if_both_were_retrieved():
+    other = "https://support.optisigns.com/hc/en-us/articles/360060284174"
+    text = f"Follow these steps.\nArticle URL: [{ARTICLE_URL}]({other})"
+    passages = {"Single video": ARTICLE_URL, "Live schedule": other}
+    assert grounded_answer(text, passages) == ChatAnswer(NO_ANSWER, [])
+
+
+def test_short_and_full_urls_for_the_same_guide_agree():
+    short = ARTICLE_URL.split("-How-")[0]
+    text = (
+        "Sign in at https://app.optisigns.com/ and click Save. "
+        f"**Article URL:** [{short}]({ARTICLE_URL})"
+    )
+    assert grounded_answer(text, {"setup": ARTICLE_URL}) == ChatAnswer(
+        "Sign in at the OptiSigns portal and click Save.", [ARTICLE_URL]
     )
 
 
