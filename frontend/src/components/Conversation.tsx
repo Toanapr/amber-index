@@ -53,7 +53,7 @@ function Answer({ reply }: { reply: Reply }) {
             "blockquote",
           ]}
         >
-          {reply.answer}
+          {reply.answer.replace(/^•(?=[ \t])/gm, "-")}
         </Markdown>
       </div>
       {reply.sources.length > 0 && (
