@@ -103,7 +103,7 @@ remains searchable after the scheduled container exits.
 | [`src/vector_store.py`](src/vector_store.py) | Select the store, validate metadata and handle Gemini reads, uploads, polling and individual document deletions. |
 | [`src/provider_check.py`](src/provider_check.py) | Verify model answers and return retrieved passages for AI Studio from the sample or full store. |
 | [`src/retrieval.py`](src/retrieval.py) | Select a guide for ambiguous topics such as dashboard settings and comparisons of YouTube apps. |
-| [`src/chat.py`](src/chat.py) and [`src/chat_api.py`](src/chat_api.py) | Serve the local demo, validate questions and match source links against the current collection. |
+| [`src/chat.py`](src/chat.py) and [`src/chat_api.py`](src/chat_api.py) | Serve the chat demo, validate questions and match source links against the current collection. |
 | [`frontend/`](frontend/) | Render questions and replies, open verified guides and keep conversation history in the current tab. |
 
 The [exact system prompt](REQUIREMENTS.md#system-prompt) is shared by
@@ -115,17 +115,20 @@ matches a verified active part. A passage missing its header gets its source
 line from that part's metadata. The hosted model writes the answer.
 The import runs independently of this [manual demo step](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check).
 
-### Local chat
+### Browser chat
 
-The [optional browser demo](docs/phases/07.5-chatbot.md#run-locally) runs in
-one Uvicorn process on `127.0.0.1`. FastAPI serves the Vite build and accepts
-same-origin requests. Only the server reads `API_KEY` and `VECTOR_STORE_ID`.
+The [Railway demo](docs/phases/10-chat-deployment.md) runs React and FastAPI
+in a single service. [Dockerfile.chat](Dockerfile.chat) builds the static
+assets with Node. One Uvicorn process serves those files and handles
+`/api/chat` on the same origin. Only the server reads `API_KEY` and
+`VECTOR_STORE_ID`. The [local setup](docs/phases/07.5-chatbot.md#run-locally)
+accepts loopback hosts when `CHAT_PUBLIC_DOMAIN` is unset.
 The importer image excludes frontend assets and chat dependencies.
 
 ```mermaid
 sequenceDiagram
     participant UI as Browser
-    participant API as Local FastAPI
+    participant API as FastAPI
     participant G as Gemini
     UI->>API: POST /api/chat with one question
     API->>G: Read existing store and document metadata
@@ -154,9 +157,13 @@ mentions supported products as examples.
 The [browser evaluation](docs/phases/09-retrieval.md#run-the-evaluation)
 exercises this path separately from the offline tests.
 
-The server allows three simultaneous searches, ten requests per address
-per minute and thirty per process per minute. These in-memory limits reset
-on restart. The chat has no public endpoint or user accounts.
+Both modes allow three simultaneous searches. Locally the limits are ten
+questions per address and thirty total per minute. The public service
+requires the configured HTTPS origin for browser submissions. It uses
+[Railway's client IP header](https://docs.railway.com/networking/public-networking/specs-and-limits)
+to limit each address to five questions per minute. The shared limits are
+15 per minute and 100 per rolling 24 hours. These counters reset when the
+process restarts. The demo has no user accounts.
 
 ## From article to searchable parts
 

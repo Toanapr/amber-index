@@ -1,6 +1,7 @@
 # Amber Index
 
-OptiBot searches [46 OptiSigns guides](docs/phases/09-retrieval.md) with Gemini File Search.
+[Try OptiBot](https://amber-index-chat.up.railway.app/) or [run it locally](docs/phases/07.5-chatbot.md#run-locally).
+It searches [46 OptiSigns guides](docs/phases/09-retrieval.md) with Gemini File Search.
 Railway [syncs changes](docs/phases/05-delta-sync.md) daily at 02:00 UTC.
 [View the latest run](docs/last-run.log).
 
@@ -23,7 +24,7 @@ chunks of up to 800 tokens with at most 100 tokens of overlap.
 count newly indexed chunks, one per upload. Gemini's internal count is unavailable.
 
 [AI Studio](docs/phases/04-vector-store.md#reproduce-the-ai-studio-check)
-used a manual function response. The [local chat](docs/phases/07.5-chatbot.md#run-locally)
+used a manual function response. The [Railway demo](docs/phases/10-chat-deployment.md)
 retrieves sources automatically.
 
 [![AI Studio answers the YouTube question and cites the guide](docs/assistant-demo.png)](docs/assistant-demo.png)

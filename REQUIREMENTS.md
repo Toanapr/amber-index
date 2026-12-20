@@ -25,8 +25,8 @@ Choose one provider, OpenAI or Google Gemini. Verify that its hosted UI can
 query a store populated by a Python script. Use the same provider for the demo.
 
 The required scope covers the hosted assistant and the daily import.
-[Phase 7.5](docs/phases/07.5-chatbot.md) provides an optional local chat
-interface. The [AI Studio demo](#demo-check) remains required.
+The optional chat runs [locally](docs/phases/07.5-chatbot.md) and
+[on Railway](docs/phases/10-chat-deployment.md). The [AI Studio demo](#demo-check) remains required.
 Multi-provider support and automatic removal of missing articles are out of scope.
 
 ## Required behavior

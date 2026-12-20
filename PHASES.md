@@ -9,15 +9,16 @@ when the source is unchanged.
 **Current progress.** [Phase 9](docs/phases/09-retrieval.md) expanded
 the collection to 46 guides in 120 active parts. The final browser run
 passed all 26 checks and three repeats. The [Railway job](docs/last-run.log)
-now refreshes all five sections daily at 02:00 UTC.
+now refreshes all five sections daily at 02:00 UTC. The
+[live demo](https://amber-index-chat.up.railway.app/) queries the same store.
 
 ## Implementation phases
 
 The eight core phases allow **7 hours 30 minutes for implementation and
 review** plus **30 minutes for fixes**. Time windows are measured from the
 start of the build. Phase 7.5 is an optional chatbot demo that uses time
-saved in the earlier phases. Phase 9 is additional work after the review,
-outside the original timebox.
+saved in the earlier phases. Phases 9 and 10 followed the review, outside
+the original timebox.
 
 | Phase | Budget | Status | Completion check |
 | --- | ---: | --- | --- |
@@ -31,6 +32,7 @@ outside the original timebox.
 | [7.5 · Full-stack chatbot](docs/phases/07.5-chatbot.md) | Time saved | Verified locally | The browser opened three cited guides. An unrelated question returned no sources. Retry worked after a simulated failure. |
 | [08 · Review the submission](docs/phases/08-submission.md) | 60 min | Verified locally | The [Docker checks](docs/runs/phase-08.json) passed. The [screenshot](docs/assistant-demo.png) and [original cloud log](docs/runs/phase-06.json) opened without sign-in. |
 | [09 · Retrieval quality and evaluation](docs/phases/09-retrieval.md) | Follow-up | Importer deployed, chat tested locally | [Browser results](docs/runs/phase-09.json) show 26/26 checks and 3/3 repeats passed. [Regression tests](tests/test_chat_api.py) cover mixed citations. [Railway](docs/last-run.log) verified 120 active parts across 46 articles. |
+| [10 · Deploy the chat demo](docs/phases/10-chat-deployment.md) | Follow-up | Live on Railway | Chromium verified a cited YouTube answer and an unrelated refusal over HTTPS. The import schedule stayed unchanged. |
 
 ## Review notes
 
