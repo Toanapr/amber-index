@@ -27,6 +27,9 @@ export async function ask(question: string): Promise<Outcome> {
       redirect: "error",
     })
     if (!response.ok) {
+      if (response.status === 429 && Number(response.headers.get("Retry-After")) > 60) {
+        return { state: "failed", message: "This demo has reached its daily limit. Try again later." }
+      }
       const message =
         response.status === 429
           ? "OptiBot is busy. Please try again in a minute."

@@ -41,7 +41,7 @@ export function App() {
       ) : (
         <Welcome onSend={send} />
       )}
-      <footer>OptiBot can make mistakes. Check the linked guides for details.</footer>
+      <footer>Independent demo. Questions go to Gemini. Keep personal details private.</footer>
     </div>
   )
 }

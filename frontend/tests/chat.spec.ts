@@ -58,6 +58,14 @@ test("a suggestion sends one question, shows progress and opens a verified guide
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(guide)
 })
 
+test("the daily cap does not suggest a one-minute retry", async ({ page }) => {
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({ status: 429, headers: { "Retry-After": "3600" } }),
+  )
+  await page.getByRole("button", { name: question }).click()
+  await expect(page.getByRole("alert")).toContainText("daily limit")
+})
+
 test("retry repeats the original input once without duplicating a turn", async ({ page }) => {
   const calls: unknown[] = []
   await page.route("**/api/chat", (route) => {
