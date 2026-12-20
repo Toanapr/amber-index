@@ -197,6 +197,33 @@ def test_move_markdown_citations_to_sources_without_losing_steps():
     )
 
 
+def test_resolve_short_zendesk_links_against_this_questions_verified_passages():
+    overview = ARTICLE_URL.split("-How-")[0]
+    live = "https://support.optisigns.com/hc/en-us/articles/360060284174"
+    passages = {"live setup": live + "-Live-Schedule", "comparison": ARTICLE_URL}
+    text = (
+        "Compare the apps.\n"
+        f"For more details, see [overview]({overview}) and [live]({live}).\n"
+        f"Article URL: {ARTICLE_URL}"
+    )
+    assert grounded_answer(text, passages) == ChatAnswer(
+        "Compare the apps.", [ARTICLE_URL, live + "-Live-Schedule"]
+    )
+    assert grounded_answer(f"Play a video.\nArticle URL: {overview}", passages) == ChatAnswer(
+        "Play a video.", [ARTICLE_URL]
+    )
+
+
+@pytest.mark.parametrize(
+    "suffix", ["3600510147130", "360051014713-Wrong", "360051014713/path", "360051014713?next=x"]
+)
+def test_near_matches_are_not_short_article_links(suffix):
+    url = f"https://support.optisigns.com/hc/en-us/articles/{suffix}"
+    assert grounded_answer(f"Try this.\nArticle URL: {url}", {"body": ARTICLE_URL}) == ChatAnswer(
+        NO_ANSWER, []
+    )
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -204,6 +231,9 @@ def test_move_markdown_citations_to_sources_without_losing_steps():
         f"Article URL: {ARTICLE_URL}",
         "Here's a guide.\nArticle URL: https://example.org/other",
         "I couldn't find that information in the uploaded docs.",
+        "I am OptiBot and I can only assist with OptiSigns questions. Ask about Power BI!",
+        "I am unable to write that program. Do you need help with the Google Docs app?",
+        "Tôi chỉ có thể hỗ trợ các câu hỏi về OptiSigns.",
     ],
 )
 def test_do_not_attribute_unsupported_or_empty_answers_to_unrelated_hits(text):

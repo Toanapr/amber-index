@@ -14,9 +14,13 @@ NO_ANSWER = (
 URL = re.compile(r"https?://[^\s<>\[\]()]+", re.I)
 LINK = re.compile(r"\[([^\]]*)\]\(https?://[^)\n]*\)", re.I)
 CITATION = re.compile(r"\[?(?:\*\*)?\bArticle URL\s*:", re.I)
+GUIDE = re.compile(r"(https://support\.optisigns\.com/hc/en-us/articles/[1-9][0-9]*)(?:-[^/?#]+)?")
 BULLET = re.compile(r"^\s*(?:[-*+•]|\d+[.)])\s+", re.M)
 REFUSAL = re.compile(
     r"\bI (?:could not|couldn't|can't|cannot|was unable to) find\b"
+    r"|\bI (?:can|am able to) only (?:assist|answer|help|provide|support)\b"
+    r"|\bI (?:am unable to|can't|cannot) (?:assist|answer|fulfill|provide|write)\b"
+    r"|\b(?:tôi|mình) chỉ có thể (?:hỗ trợ|trả lời|giúp)\b"
     r"|\b(?:documents|docs|documentation|articles) (?:do not|don't|does not|doesn't) "
     r"(?:cover|mention|include|provide|contain)\b",
     re.I,
@@ -35,14 +39,21 @@ def grounded_answer(text: str, passages: dict[str, str]) -> ChatAnswer:
         return ChatAnswer(NO_ANSWER, [])
 
     verified = list(dict.fromkeys(passages.values()))
+    # The guide body often uses Zendesk's ID-only links. Resolve those links
+    # only against the passages returned for this question, never all documents.
+    aliases = {url: url for url in verified}
+    for url in verified:
+        if match := GUIDE.fullmatch(url):
+            aliases[match[1]] = url
     cited: list[str] = []
     has_reference = False
     lines = []
     for line in text.splitlines():
         links = [url.rstrip(".,!*") for url in URL.findall(line)]
         for link in links:
-            if link in verified and link not in cited:
-                cited.append(link)
+            source = aliases.get(link)
+            if source and source not in cited:
+                cited.append(source)
             if CITATION.search(line) or link.startswith("https://support.optisigns.com/"):
                 has_reference = True
         # The model sometimes uses a Markdown link instead of a separate source line.
