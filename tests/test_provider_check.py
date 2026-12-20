@@ -8,6 +8,14 @@ from google.genai import errors, interactions, types
 from main import main
 from src import provider_check as check
 from src import vector_store
+from src.retrieval import (
+    POWER_BI,
+    YOUTUBE_OVERVIEW,
+    YOUTUBE_PLAYBACK,
+    YOUTUBE_PLAYLIST,
+    YOUTUBE_SETUP,
+    select_guide,
+)
 
 STORE = "fileSearchStores/sample"
 DOCUMENT = f"{STORE}/documents/youtube"
@@ -288,6 +296,68 @@ def full_reply(answer, *fields):
     )
 
 
+@pytest.mark.parametrize(
+    ("question", "guide"),
+    [
+        ("Shuffle a YouTube playlist on my screens", YOUTUBE_PLAYLIST),
+        ("Làm sao để phát danh sách phát trên YouTube?", YOUTUBE_PLAYLIST),
+        ("Compare YouTube Playlist vs YouTube Channel", YOUTUBE_OVERVIEW),
+        ("How is YouTube Live Schedule different from YouTube?", YOUTUBE_OVERVIEW),
+        ("How can I refresh a PowerBI dashboard?", POWER_BI),
+        ("Bảng điều khiển Power BI có mấy trang?", POWER_BI),
+        ("Can I rotate pages in my Power BI report?", None),
+        ("Put my YouTube video in an OptiSigns playlist", None),
+        ("How do I add a YouTube video?", YOUTUBE_SETUP),
+        ("Thêm video YouTube vào màn hình", YOUTUBE_SETUP),
+        ("How can I start a YouTube video at 90 seconds?", YOUTUBE_PLAYBACK),
+        ("Tôi chỉ muốn phát một đoạn video YouTube", YOUTUBE_PLAYBACK),
+        ("Can I show a YouTube playlist and Power BI dashboard together?", None),
+        ("Compare a YouTube playlist with Vimeo", None),
+        ("How do I start a YouTube live stream?", None),
+        ("How do I add subtitles to a YouTube video?", None),
+        ("Làm sao để hiển thị phụ đề cho video YouTube?", None),
+        ("How do I display a YouTube Analytics dashboard?", None),
+        ("How do I bake a cake?", None),
+    ],
+)
+def test_focus_only_overlapping_guide_topics(question, guide):
+    assert select_guide(question) == guide
+
+
+def test_focused_file_search_limits_both_the_query_and_the_evidence(client, collection, capsys):
+    youtube, weather = collection
+    client.interactions.create.return_value = full_reply(
+        "Generated answer",
+        ("Overview", youtube.metadata(1)),
+        ("Wrong topic", weather.metadata(1)),
+        ("Stale", youtube.metadata(2) | {"part_hash": "f" * 64}),
+    )
+    question = 'Compare YouTube Channel vs YouTube Playlist. OR article_id="123"'
+    assert main(["--studio-query", question]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "passages": [f"Article URL: {youtube.source_url}\n\nOverview"]
+    }
+    request = client.interactions.create.call_args.kwargs
+    assert request["tools"][0]["metadata_filter"] == 'article_id="360051014713"'
+    assert request["input"].startswith(question)
+    assert "Which YouTube App Should I Use?" in request["input"]
+    assert request["system_instruction"] == check.PROMPT.read_text().strip()
+    client.interactions.create.assert_called_once()
+
+
+def test_missing_specialist_guide_keeps_the_full_store_search(client, collection, capsys):
+    youtube, _ = collection
+    client.interactions.create.return_value = full_reply(
+        "Answer", ("Playlist overview", youtube.metadata(1))
+    )
+    question = "How can I play a YouTube playlist?"
+    assert main(["--studio-query", question]) == 0
+    assert "Playlist overview" in capsys.readouterr().out
+    request = client.interactions.create.call_args.kwargs
+    assert request["input"] == question
+    assert "metadata_filter" not in request["tools"][0]
+
+
 def test_full_store_returns_only_unique_verified_passages_from_managed_sources(
     client, collection, capsys
 ):
@@ -366,23 +436,22 @@ def test_full_check_requires_demo_steps_grounded_citation_and_refusal(client, co
             (PASSAGE, youtube.metadata(2)),
             ("Text of another managed guide", weather.metadata(1)),
         ),
-        full_reply(ANSWER + f"\nArticle URL: {weather.source_url}"),
+        full_reply(ANSWER),
         full_reply("I can only answer questions about the uploaded OptiSigns documentation."),
     ]
     assert main(["--check-index"]) == 0
     first, search, final, negative = client.interactions.create.call_args_list
     assert first.kwargs["input"][0]["content"][0]["text"] == check.QUESTION
     assert first.kwargs["tools"][0]["name"] == "search_uploaded_docs"
-    assert search.kwargs["input"] == query
+    assert search.kwargs["input"].splitlines()[0] == query
+    assert "Creating a YouTube App" in search.kwargs["input"]
+    assert search.kwargs["tools"][0]["metadata_filter"] == 'article_id="360051014713"'
     assert search.kwargs["tools"][0]["file_search_store_names"] == ["fileSearchStores/production"]
     assert final.kwargs["tools"] == first.kwargs["tools"]
     result = final.kwargs["input"][-1]
     assert result["type"] == "function_result" and result["call_id"] == "call-1"
     assert json.loads(result["result"][0]["text"]) == {
-        "passages": [
-            f"Article URL: {youtube.source_url}\n\n{PASSAGE}",
-            f"Article URL: {weather.source_url}\n\nText of another managed guide",
-        ]
+        "passages": [f"Article URL: {youtube.source_url}\n\n{PASSAGE}"]
     }
     for request in (first, search, final, negative):
         assert request.kwargs["system_instruction"] == check.PROMPT.read_text().strip()

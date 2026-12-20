@@ -11,6 +11,7 @@ from google import genai
 from google.genai import interactions
 
 from src.config import MIN_ARTICLES, YOUTUBE_ARTICLE_ID, Settings
+from src.retrieval import select_guide
 from src.vector_store import (
     SAMPLE_STORE_NAME,
     StoreError,
@@ -136,7 +137,16 @@ def _ask(client: genai.Client, content: str | list[dict], tool: dict) -> interac
 def query_store(
     client: genai.Client, store: str, question: str, inventory: list[dict[str, str]] | None
 ) -> tuple[str, dict[str, str]]:
-    reply = _ask(client, question, {"type": "file_search", "file_search_store_names": [store]})
+    tool = {"type": "file_search", "file_search_store_names": [store]}
+    if inventory and (guide := select_guide(question)):
+        # Never build a provider filter from user input. Older collections can
+        # still answer from the overview when a dedicated guide is absent.
+        parts = [part for part in inventory if part["article_id"] == str(guide.article_id)]
+        if parts:
+            inventory = parts
+            tool.update(metadata_filter=f'article_id="{guide.article_id}"', top_k=8)
+            question = f"{question}\n\nSearch guidance: {guide.guidance}"
+    reply = _ask(client, question, tool)
     return reply.output_text or "", cited_passages(reply, store, inventory)
 
 
