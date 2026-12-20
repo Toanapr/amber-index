@@ -60,6 +60,8 @@ def test_all_sections_and_page_sizes_produce_the_same_snapshot(respx_mock, monke
         rows = [record(section * 10 + n, section_id=section) for n in range(8)]
         if index == 0:
             rows[0] = record()
+        if section == 26319006646035:
+            rows[-1] = record(360059386254, section_id=section, title="YouTube Playlist")
         respx_mock.get(url + ".json?page[size]=100").respond(json=page(rows))
         current = url + ".json?page[size]=2"
         for start in range(0, len(rows), 2):
@@ -68,17 +70,20 @@ def test_all_sections_and_page_sizes_produce_the_same_snapshot(respx_mock, monke
             respx_mock.get(current).respond(json=page(rows[start:after], following))
             current = following
 
+    total = 8 * len(SECTION_IDS)
     assert main(["--collect"]) == 0
     original = path.read_bytes()
-    assert "fetched=32 pages=4 filtered=0 duplicates=0" in capsys.readouterr().out
+    summary = f"fetched={total} pages={len(SECTION_IDS)} filtered=0 duplicates=0"
+    assert summary in capsys.readouterr().out
     assert main(["--collect", "--page-size", "2"]) == 0
-    assert "fetched=32 pages=16" in capsys.readouterr().out
+    assert f"fetched={total} pages={total // 2}" in capsys.readouterr().out
     assert path.read_bytes() == original
-    assert len(respx_mock.calls) == 20
+    assert len(respx_mock.calls) == 5 * len(SECTION_IDS)
     articles = json.loads(original)
     assert [a["id"] for a in articles] == sorted({a["id"] for a in articles})
     assert {a["section_id"] for a in articles} == set(SECTION_IDS)
-    assert len(articles) == 32
+    assert any(a["id"] == 360059386254 and a["title"] == "YouTube Playlist" for a in articles)
+    assert len(articles) == total
     fields = {"id", "title", "html_url", "body", "updated_at", "section_id"}
     assert articles[0] == {key: value for key, value in record().items() if key in fields}
 

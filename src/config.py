@@ -11,6 +11,7 @@ SECTION_IDS = (
     26324064516755,  # Google Apps
     26324023523603,  # Microsoft Apps
     26323968117139,  # Weather
+    26319006646035,  # YouTube & Social Media Integrations (playlists and captions)
 )
 YOUTUBE_ARTICLE_ID = 360051014713
 MIN_ARTICLES = 30
